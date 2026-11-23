@@ -41,8 +41,9 @@ export function WxoChatWidget() {
       instanceUrl:
         'https://api.au-syd.watson-orchestrate.cloud.ibm.com/instances/952f5406-2b07-4727-8d20-10b9d3777059',
       rootElementID: 'root',
-      // Hide IBM's default launcher — we use our own draggable button
-      showLauncher: false,
+      // Keep IBM's launcher rendered (needed for open/close to work)
+      // but hide it visually — our custom button clicks it programmatically
+      showLauncher: true,
       crn: 'crn:v1:bluemix:public:watsonx-orchestrate:au-syd:a/d4b0858d3a4e467fb53e1237b62a22b4:952f5406-2b07-4727-8d20-10b9d3777059::',
       deploymentPlatform: 'ibmcloud',
       trustedOrigins: [
@@ -66,30 +67,24 @@ export function WxoChatWidget() {
           typeof globalThis & { wxoLoader?: { init: () => void } }
       ).wxoLoader;
       loader?.init();
-      setWxoReady(true);
+      // Small delay to let the chat panel render into the DOM
+      setTimeout(() => setWxoReady(true), 800);
     });
 
     document.head.appendChild(script);
   }, []);
 
   // ── 2. Toggle IBM chat panel open / closed ─────────────────────────────────
+  // Click IBM's hidden launcher button — this correctly toggles the panel
+  // open and closed using IBM's own internal state machine.
   const toggleChat = () => {
     if (!wxoReady) return;
-
-    const loader = (
-      window as Window &
-        typeof globalThis & {
-          wxoLoader?: { openChat?: () => void; closeChat?: () => void };
-        }
-    ).wxoLoader;
-
-    if (isOpen) {
-      loader?.closeChat?.();
-      setIsOpen(false);
-    } else {
-      loader?.openChat?.();
-      setIsOpen(true);
-    }
+    // IBM renders a button with class containing "launcher" or aria-label "Open chat"
+    const ibmBtn = document.querySelector<HTMLButtonElement>(
+      'button.wxo-launcher, button[class*="launcher"], [class*="Launcher"] button, button[aria-label="Open chat"], button[aria-label="Close chat"]'
+    );
+    ibmBtn?.click();
+    setIsOpen(prev => !prev);
   };
 
   // ── 3. Drag logic ──────────────────────────────────────────────────────────
@@ -270,14 +265,29 @@ export function WxoChatWidget() {
         )}
       </button>
 
-      {/* Inject CSS to override IBM widget panel accent colour */}
+      {/* CSS: hide IBM's built-in launcher, override colours, fix z-index */}
       <style>{`
-        /* Pull the IBM chat panel above everything */
-        #WACContainer, #WACLauncher,
-        [id^="WACContainer"], [id^="WACLauncher"] {
+        /* Hide IBM's own launcher button — we use our draggable custom one */
+        button.wxo-launcher,
+        button[class*="launcher"],
+        [class*="Launcher"] > button,
+        [class*="launcher-button"],
+        button[aria-label="Open chat"],
+        button[aria-label="Close chat"] {
+          opacity: 0 !important;
+          pointer-events: none !important;
+          width: 0 !important;
+          height: 0 !important;
+          overflow: hidden !important;
+          position: absolute !important;
+        }
+        /* Pull the IBM chat panel above everything except our button */
+        [class*="chat-window"],
+        [class*="WebChat"],
+        [class*="chat-container"] {
           z-index: 99998 !important;
         }
-        /* Override IBM's default blue accent with ARES cyan/green */
+        /* Override IBM Carbon design tokens with ARES cyan theme */
         :root {
           --cds-interactive: #00ffaa !important;
           --cds-link-primary: #00cc88 !important;
