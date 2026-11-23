@@ -4,6 +4,7 @@ import './globals.css';
 import { AppShell } from '@/components/layout/AppShell';
 import { Toaster } from '@/components/ui/sonner';
 import { AuthProvider } from '@/lib/hooks/useAuth';
+import { WxoChatWidget } from '@/components/layout/WxoChatWidget';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -23,6 +24,8 @@ export default function RootLayout({
         <AuthProvider>
           <AppShell>{children}</AppShell>
           <Toaster position="bottom-right" />
+          {/* IBM watsonx Orchestrate ARES assistant — visible on all pages */}
+          <WxoChatWidget />
         </AuthProvider>
       </body>
     </html>
