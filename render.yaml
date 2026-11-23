@@ -25,10 +25,7 @@ services:
       - key: EXPORT_DIR
         value: ./exports
       - key: ALLOWED_ORIGINS
-        fromService:
-          type: web
-          name: ares-frontend
-          property: host
+        value: "https://ares-frontend-ycxo.onrender.com,http://localhost:3000"
       - key: AUTH_SECRET_KEY
         generateValue: true
       - key: SESSION_TTL_HOURS
