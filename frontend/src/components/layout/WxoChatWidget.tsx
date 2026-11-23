@@ -29,11 +29,13 @@ export function WxoChatWidget() {
       orchestrationID:
         'd4b0858d3a4e467fb53e1237b62a22b4_952f5406-2b07-4727-8d20-10b9d3777059',
       hostURL: 'https://au-syd.watson-orchestrate.cloud.ibm.com',
+      // instanceUrl tells the loader exactly where the WXO backend API lives
+      instanceUrl:
+        'https://api.au-syd.watson-orchestrate.cloud.ibm.com/instances/952f5406-2b07-4727-8d20-10b9d3777059',
       rootElementID: 'root',
       showLauncher: true,
       crn: 'crn:v1:bluemix:public:watsonx-orchestrate:au-syd:a/d4b0858d3a4e467fb53e1237b62a22b4:952f5406-2b07-4727-8d20-10b9d3777059::',
       deploymentPlatform: 'ibmcloud',
-      // Allowlisted origins — covers Render production + local dev
       trustedOrigins: [
         'https://ares-frontend-ycxo.onrender.com',
         'http://localhost:3000',
