@@ -2,17 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Terminal, FileText, HelpCircle } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  PanelRightOpen,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { ProjectDetails } from './ProjectDetails';
 import { ResearchPanel } from './ResearchPanel';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { ApiConnectionError } from '@/components/common/ApiConnectionError';
 import { getProject } from '@/lib/api/projects';
 import { ApiError } from '@/lib/api/client';
-import type { Project } from '@/lib/types/project';
+import type { Project, ProjectStatus } from '@/lib/types/project';
+
+const DETAILS_RAIL_KEY = 'ares_workspace_details_open_v1';
 
 interface WorkspaceClientProps {
   projectId: string;
@@ -20,6 +27,8 @@ interface WorkspaceClientProps {
 
 export function WorkspaceClient({ projectId }: WorkspaceClientProps) {
   const [project, setProject] = useState<Project | null | 'loading' | 'not_found'>('loading');
+  const [railOpen, setRailOpen] = useState(true);
+  const [contextExpanded, setContextExpanded] = useState(false);
 
   const loadProject = () => {
     setProject('loading');
@@ -36,15 +45,53 @@ export function WorkspaceClient({ projectId }: WorkspaceClientProps) {
 
   useEffect(() => {
     loadProject();
-  }, [projectId]);
+  }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DETAILS_RAIL_KEY);
+      if (saved === 'false') setRailOpen(false);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const toggleRail = (next: boolean) => {
+    setRailOpen(next);
+    try {
+      localStorage.setItem(DETAILS_RAIL_KEY, String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  const handleStatusUpdate = (nextStatus: ProjectStatus) => {
+    setProject((prev) =>
+      prev && typeof prev === 'object' ? { ...prev, status: nextStatus } : prev,
+    );
+  };
 
   if (project === 'loading') {
     return (
-      <div className="page-content">
-        <div className="max-w-6xl space-y-4">
-          <Skeleton className="h-10 w-72 bg-slate-900 border border-slate-800 rounded-lg" />
-          <Skeleton className="h-32 w-full bg-slate-900 border border-slate-800 rounded-xl" />
-          <Skeleton className="h-64 w-full bg-slate-900 border border-slate-800 rounded-xl" />
+      <div className="flex flex-col h-full overflow-hidden">
+        <PageHeader
+          title="Mission workspace"
+          breadcrumb={
+            <>
+              <Link href="/projects" className="hover:text-foreground transition-colors">
+                Missions
+              </Link>
+              <span>/</span>
+              <span className="font-mono text-subtle-foreground">#{projectId.slice(0, 8)}</span>
+            </>
+          }
+        />
+        <div className="page-content">
+          <div className="mx-auto max-w-[1040px] space-y-5">
+            <Skeleton className="h-9 w-3/4 rounded-lg" />
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-xl" />
+          </div>
         </div>
       </div>
     );
@@ -52,25 +99,36 @@ export function WorkspaceClient({ projectId }: WorkspaceClientProps) {
 
   if (project === 'not_found') {
     return (
-      <div className="page-content">
-        <div className="tech-panel p-8 text-center max-w-md mx-auto">
-          <p className="font-mono text-base font-bold text-white mb-2">
-            MISSION NOT FOUND
-          </p>
-          <p className="font-mono text-xs text-slate-300 mb-6 font-medium">
-            This research record does not exist or has been deleted.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            asChild
-            className="font-mono text-xs font-bold border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800 px-4 py-2"
-          >
-            <Link href="/projects">
-              <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />
-              RETURN TO LEDGER
-            </Link>
-          </Button>
+      <div className="flex flex-col h-full overflow-hidden">
+        <PageHeader
+          title="Mission not found"
+          breadcrumb={
+            <>
+              <Link href="/projects" className="hover:text-foreground transition-colors">
+                Missions
+              </Link>
+              <span>/</span>
+              <span className="font-mono text-subtle-foreground">#{projectId.slice(0, 8)}</span>
+            </>
+          }
+        />
+        <div className="page-content flex items-center justify-center">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-8 text-center space-y-4">
+            <div className="space-y-1.5">
+              <h2 className="font-serif text-[22px] leading-[30px] font-medium text-foreground">
+                Mission not found
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                This research record does not exist or has been removed.
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/projects">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to missions</span>
+              </Link>
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -78,8 +136,22 @@ export function WorkspaceClient({ projectId }: WorkspaceClientProps) {
 
   if (project === null) {
     return (
-      <div className="page-content">
-        <ApiConnectionError onRetry={loadProject} />
+      <div className="flex flex-col h-full overflow-hidden">
+        <PageHeader
+          title="Mission workspace"
+          breadcrumb={
+            <>
+              <Link href="/projects" className="hover:text-foreground transition-colors">
+                Missions
+              </Link>
+              <span>/</span>
+              <span className="font-mono text-subtle-foreground">#{projectId.slice(0, 8)}</span>
+            </>
+          }
+        />
+        <div className="page-content">
+          <ApiConnectionError onRetry={loadProject} />
+        </div>
       </div>
     );
   }
@@ -87,69 +159,88 @@ export function WorkspaceClient({ projectId }: WorkspaceClientProps) {
   const shortId = project.id ? project.id.slice(0, 8) : '00000000';
 
   return (
-    <div className="page-content">
-      <div className="max-w-6xl space-y-5">
-        {/* Navigation Breadcrumb / Top Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-800">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 font-mono text-xs text-slate-300 font-medium">
-              <Link href="/projects" className="hover:text-blue-400 transition-colors flex items-center gap-1 font-bold">
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>MISSIONS</span>
-              </Link>
-              <span>/</span>
-              <span className="text-blue-300 font-bold">#{shortId}</span>
-              <span>/</span>
-              <span className="text-slate-300 font-bold">WORKSPACE</span>
-            </div>
-            <h1 className="font-mono text-xl font-bold text-white tracking-tight">
-              {project.title}
-            </h1>
-          </div>
-          <WorkspaceHeader project={project} />
-        </div>
+    <div className="flex flex-col h-full overflow-hidden">
+      <PageHeader
+        title={project.title}
+        breadcrumb={
+          <>
+            <Link
+              href="/projects"
+              className="hover:text-foreground transition-colors"
+            >
+              Missions
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="font-mono text-subtle-foreground">#{shortId}</span>
+          </>
+        }
+      >
+        {!railOpen && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => toggleRail(true)}
+            className="hidden lg:inline-flex"
+          >
+            <PanelRightOpen className="h-3.5 w-3.5" />
+            <span>Details</span>
+          </Button>
+        )}
+      </PageHeader>
 
-        <div className="flex flex-col lg:flex-row gap-6">
-          {/* Main content */}
-          <div className="flex-1 min-w-0 space-y-5">
-            {/* Research Question Card */}
-            <Card className="tech-panel border-slate-800 bg-slate-900 shadow-xl">
-              <CardHeader className="py-3 px-5 border-b border-slate-800">
-                <CardTitle className="font-mono text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                  <HelpCircle className="h-4 w-4 text-blue-400" />
-                  Objective Research Question
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5">
-                <p className="font-mono text-sm text-slate-100 leading-relaxed font-medium">
-                  {project.research_question}
-                </p>
-              </CardContent>
-            </Card>
-
-            {/* Description Card */}
-            {project.description && (
-              <Card className="tech-panel border-slate-800 bg-slate-900 shadow-xl">
-                <CardHeader className="py-3 px-5 border-b border-slate-800">
-                  <CardTitle className="font-mono text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-cyan-400" />
-                    Context &amp; Constraints
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-5">
-                  <p className="text-sm text-slate-200 leading-relaxed font-normal">
-                    {project.description}
-                  </p>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Multi-Agent Research Orchestration Panel */}
-            <div className="space-y-3 pt-1">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-white">
-                <Terminal className="h-4 w-4 text-blue-400" />
-                <span>Multi-Agent Swarm Orchestration</span>
+      <div className="page-content">
+        <div className="mx-auto max-w-[1160px] flex flex-col lg:flex-row gap-8">
+          {/* Primary Reading & Research Workspace */}
+          <div className="flex-1 min-w-0">
+            <div className="mx-auto max-w-[720px] space-y-6">
+              {/* Mobile/Tablet Details Accordion (< lg) */}
+              <div className="lg:hidden">
+                <ProjectDetails project={project} variant="accordion" />
               </div>
+
+              {/* Research Question H1 + Controls */}
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border pb-5">
+                <h2
+                  dir="auto"
+                  className="font-serif text-[26px] leading-[34px] font-medium tracking-tight text-foreground"
+                >
+                  {project.research_question}
+                </h2>
+                <WorkspaceHeader
+                  project={project}
+                  onStatusChange={handleStatusUpdate}
+                />
+              </div>
+
+              {/* Context & Constraints (Collapsible muted block) */}
+              {project.description && (
+                <div className="rounded-xl border border-border bg-surface-sunken/70">
+                  <button
+                    type="button"
+                    onClick={() => setContextExpanded((v) => !v)}
+                    aria-expanded={contextExpanded}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span>Context &amp; constraints</span>
+                    {contextExpanded ? (
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0" />
+                    )}
+                  </button>
+                  {contextExpanded && (
+                    <div
+                      dir="auto"
+                      className="border-t border-border px-4 py-3 text-[14px] leading-[22px] text-muted-foreground whitespace-pre-wrap"
+                    >
+                      {project.description}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Research Orchestration Tabs & Content */}
               <ResearchPanel
                 projectId={project.id}
                 researchQuestion={project.research_question}
@@ -157,10 +248,16 @@ export function WorkspaceClient({ projectId }: WorkspaceClientProps) {
             </div>
           </div>
 
-          {/* Sidebar */}
-          <div className="w-full lg:w-72 shrink-0">
-            <ProjectDetails project={project} />
-          </div>
+          {/* Desktop Collapsible Sticky Details Rail (>= lg) */}
+          {railOpen && (
+            <aside className="hidden lg:block w-[280px] shrink-0">
+              <ProjectDetails
+                project={project}
+                variant="rail"
+                onCollapseRail={() => toggleRail(false)}
+              />
+            </aside>
+          )}
         </div>
       </div>
     </div>

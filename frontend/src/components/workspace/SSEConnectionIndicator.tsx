@@ -1,25 +1,32 @@
 'use client';
 
+import { cn } from '@/lib/utils/cn';
+
 interface SSEConnectionIndicatorProps {
   connected: boolean;
+  className?: string;
 }
 
 /**
- * Small badge shown in the workspace header.
- * Green dot + "Live" when SSE is connected.
- * Grey dot + "Polling" when SSE is disconnected (fallback mode).
+ * Compact SSE status dot + label displayed right-aligned in the workspace tab bar.
  */
-export function SSEConnectionIndicator({ connected }: SSEConnectionIndicatorProps) {
+export function SSEConnectionIndicator({
+  connected,
+  className,
+}: SSEConnectionIndicatorProps) {
   return (
-    <div className="flex items-center gap-1.5">
-      <span
-        className={`h-2 w-2 rounded-full flex-shrink-0 ${
-          connected ? 'bg-green-500' : 'bg-slate-400'
-        }`}
-        aria-hidden="true"
-      />
-      <span className="text-xs text-slate-500">
-        {connected ? 'Live' : 'Polling'}
+    <div className={cn('inline-flex items-center gap-1.5 text-xs', className)}>
+      <span className="radar-pulse shrink-0" aria-hidden="true">
+        {connected && <span className="ping bg-status-verified" />}
+        <span
+          className={cn(
+            'dot',
+            connected ? 'bg-status-verified' : 'bg-status-paused',
+          )}
+        />
+      </span>
+      <span className="text-muted-foreground">
+        {connected ? 'Live' : 'Reconnecting'}
       </span>
     </div>
   );

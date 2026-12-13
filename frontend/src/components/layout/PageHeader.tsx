@@ -1,26 +1,42 @@
+import { SystemStatusPopover } from './SystemStatusPopover';
+import { ThemeToggle } from './ThemeToggle';
+
 interface PageHeaderProps {
   title: string;
   description?: string;
+  breadcrumb?: React.ReactNode;
   children?: React.ReactNode;
 }
 
-export function PageHeader({ title, description, children }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  description,
+  breadcrumb,
+  children,
+}: PageHeaderProps) {
   return (
-    <div className="page-header">
-      <div className="min-w-0 flex-1">
-        <h1 className="font-mono text-base sm:text-lg font-bold text-white tracking-tight flex items-center gap-2 sm:gap-2.5">
-          <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-blue-400 animate-pulse shrink-0" />
-          <span className="truncate">{title}</span>
+    <header className="page-header min-h-[56px] bg-background/85 backdrop-blur-md">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        {breadcrumb && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {breadcrumb}
+          </div>
+        )}
+        <h1 className="text-[19px] leading-[26px] font-medium tracking-tight text-foreground truncate">
+          {title}
         </h1>
         {description && (
-          <p className="font-mono text-xs text-slate-200 mt-1 font-medium line-clamp-2 sm:line-clamp-none">
+          <p className="text-[13px] leading-[18px] text-muted-foreground line-clamp-1">
             {description}
           </p>
         )}
       </div>
-      {children && (
-        <div className="flex items-center gap-2 shrink-0 flex-wrap sm:ml-4">{children}</div>
-      )}
-    </div>
+
+      <div className="flex flex-wrap items-center gap-2 min-w-0 sm:justify-end">
+        {children}
+        <SystemStatusPopover className="hidden md:inline-flex" />
+        <ThemeToggle className="hidden md:inline-flex" />
+      </div>
+    </header>
   );
 }

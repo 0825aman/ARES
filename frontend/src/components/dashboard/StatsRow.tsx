@@ -1,4 +1,3 @@
-import { Layers, Activity, CheckCircle2, Cpu } from 'lucide-react';
 import { StatCard } from './StatCard';
 import type { ProjectSummaryResponse } from '@/lib/types/project';
 
@@ -9,39 +8,33 @@ interface StatsRowProps {
 export function StatsRow({ summary }: StatsRowProps) {
   const inProgressCount = summary.by_status.in_progress ?? 0;
   const completedCount = summary.by_status.completed ?? 0;
+  const queuedCount = summary.by_status.not_started ?? 0;
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="rounded-xl border border-border bg-card grid grid-cols-2 lg:grid-cols-4 overflow-hidden">
       <StatCard
-        label="Total Missions"
+        label="Total missions"
         value={summary.total}
-        icon={Layers}
-        accent="text-slate-300"
-        subtext="Workspace research records"
+        subtext="All workspace records"
+        className="border-b border-r border-border lg:border-b-0"
       />
       <StatCard
-        label="Active Swarm Runs"
+        label="Active runs"
         value={inProgressCount}
-        icon={Activity}
-        accent="text-blue-400"
-        badge={inProgressCount > 0 ? 'EXECUTING' : undefined}
-        subtext="Autonomous agent threads"
+        liveDot={inProgressCount > 0}
+        subtext="Currently executing"
+        className="border-b border-border lg:border-b-0 lg:border-r"
       />
       <StatCard
-        label="Verified Reports"
+        label="Completed reports"
         value={completedCount}
-        icon={CheckCircle2}
-        accent="text-emerald-400"
-        badge={completedCount > 0 ? '100% GROUNDED' : undefined}
-        subtext="Completed synthesis reports"
+        subtext="Verified synthesis"
+        className="border-r border-border"
       />
       <StatCard
-        label="Failover Mesh"
-        value="4 / 4"
-        icon={Cpu}
-        accent="text-violet-400"
-        badge="PRIMARY: GEMINI"
-        subtext="Gemini ➔ Groq ➔ OR ➔ IBM"
+        label="Queued missions"
+        value={queuedCount}
+        subtext="Awaiting dispatch"
       />
     </div>
   );

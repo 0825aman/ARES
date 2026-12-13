@@ -1,10 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2, Clock, AlertCircle, CheckCircle2, Hourglass, Cpu, Zap } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Hourglass,
+  Loader2,
+  Zap,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils/cn';
 import { getRun } from '@/lib/api/runs';
 import type { ResearchRun } from '@/lib/types/run';
 
@@ -59,6 +68,10 @@ export function RunStatusCard({
   });
 
   useEffect(() => {
+    setRun(initialRun);
+  }, [initialRun]);
+
+  useEffect(() => {
     if (liveRun) {
       setRun(liveRun);
     }
@@ -74,7 +87,9 @@ export function RunStatusCard({
 
   useEffect(() => {
     const isActive =
-      run.status === 'pending' || run.status === 'running' || run.status === 'awaiting_approval';
+      run.status === 'pending' ||
+      run.status === 'running' ||
+      run.status === 'awaiting_approval';
     if (!isActive) return;
 
     const interval = setInterval(async () => {
@@ -90,7 +105,7 @@ export function RunStatusCard({
           }
         }
       } catch {
-        // backend unreachable — keep polling
+        // Keep polling
       }
     }, POLL_INTERVAL);
 
@@ -111,122 +126,124 @@ export function RunStatusCard({
 
   const stageIdx = stageIndex(run.current_stage);
   const isActive =
-    run.status === 'pending' || run.status === 'running' || run.status === 'awaiting_approval';
+    run.status === 'pending' ||
+    run.status === 'running' ||
+    run.status === 'awaiting_approval';
   const isAwaitingApproval = run.status === 'awaiting_approval';
   const isCompleted = run.status === 'completed';
   const isFailed = run.status === 'failed';
 
-  function statusIcon() {
-    if (isAwaitingApproval) return <Hourglass className="h-4 w-4 text-amber-400 animate-pulse" />;
-    if (isActive) return <Loader2 className="h-4 w-4 text-blue-400 animate-spin" />;
-    if (isCompleted) return <CheckCircle2 className="h-4 w-4 text-emerald-400" />;
-    return <AlertCircle className="h-4 w-4 text-red-400" />;
-  }
+  const statusTone = isCompleted
+    ? 'status-verified'
+    : isFailed
+      ? 'status-failed'
+      : isAwaitingApproval
+        ? 'status-paused'
+        : 'status-running';
 
-  function statusTitle() {
-    if (isAwaitingApproval) return 'PIPELINE PAUSED // AWAITING APPROVAL';
-    if (isActive) return 'LINEAR EXECUTION // IN PROGRESS';
-    if (isCompleted) return 'LINEAR EXECUTION // COMPLETE';
-    return 'LINEAR EXECUTION // HALTED';
-  }
-
-  function progressBarColor(i: number): string {
-    if (i > stageIdx) return 'bg-slate-800';
-    if (isFailed) return 'bg-red-400';
-    if (isAwaitingApproval) return 'bg-amber-400';
-    return 'bg-blue-500';
-  }
+  const statusLabel = isAwaitingApproval
+    ? 'Paused'
+    : isCompleted
+      ? 'Completed'
+      : isFailed
+        ? 'Failed'
+        : 'Running';
 
   return (
-    <Card className="tech-panel border-slate-700 bg-slate-900 shadow-2xl relative overflow-hidden">
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-blue-500/20 via-blue-500/60 to-transparent" />
-
-      <CardHeader className="pb-3 border-b border-slate-800">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="font-mono text-xs font-bold text-white flex items-center gap-2">
-            {statusIcon()}
-            <span>{statusTitle()}</span>
+    <Card>
+      <CardHeader className="pb-3 border-b border-border">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <CardTitle className="flex items-center gap-2 text-[15px] font-medium">
+            {isAwaitingApproval ? (
+              <Hourglass className="h-4 w-4 text-status-paused" />
+            ) : isActive ? (
+              <Loader2 className="h-4 w-4 text-primary animate-spin" />
+            ) : isCompleted ? (
+              <CheckCircle2 className="h-4 w-4 text-status-verified" />
+            ) : (
+              <AlertCircle className="h-4 w-4 text-status-failed" />
+            )}
+            <span>
+              {isAwaitingApproval
+                ? 'Paused for approval'
+                : isActive
+                  ? 'Sequential research run in progress'
+                  : isCompleted
+                    ? 'Sequential research complete'
+                    : 'Sequential research failed'}
+            </span>
           </CardTitle>
 
-          <div className="flex items-center gap-2 font-mono text-xs font-semibold">
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-md border border-slate-700 bg-slate-950 text-blue-300">
-              <Cpu className="h-3.5 w-3.5 text-blue-400" />
-              <span>PRIMARY: GEMINI 3.1</span>
-            </div>
-            <Badge
-              variant="outline"
-              className={`font-mono text-xs uppercase tracking-wider px-2.5 py-0.5 font-bold ${
-                isCompleted
-                  ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
-                  : isFailed
-                  ? 'border-red-500/50 bg-red-500/20 text-red-300'
-                  : isAwaitingApproval
-                  ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
-                  : 'border-blue-500/50 bg-blue-500/20 text-blue-300'
-              }`}
-            >
-              {isAwaitingApproval ? 'PAUSED' : run.status}
+          <div className="flex items-center gap-2 flex-wrap">
+            <Badge tone="neutral" className="capitalize">
+              Sequential · {run.verification_depth}
+            </Badge>
+            <Badge tone={statusTone} dot={isActive && !isAwaitingApproval}>
+              {statusLabel}
             </Badge>
           </div>
         </div>
       </CardHeader>
 
       <CardContent className="space-y-4 pt-4">
-        {/* Current stage */}
-        <div>
-          <div className="flex items-center justify-between font-mono text-xs text-slate-200 mb-2">
-            <span className="uppercase tracking-wider font-bold">CURRENT STAGE</span>
-            <span className="text-white font-bold">{run.current_stage ?? 'Waiting to dispatch…'}</span>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">Current stage</span>
+            <span className="font-medium text-foreground">
+              {run.current_stage ?? 'Starting…'}
+            </span>
           </div>
 
-          {/* Stage indicator */}
           <div className="flex gap-1.5">
-            {STAGES.map((s, i) => (
+            {STAGES.map((stageName, i) => (
               <div
-                key={s}
-                className={`h-2 flex-1 rounded-full transition-all duration-300 ${progressBarColor(i)}`}
-                title={s}
+                key={stageName}
+                title={stageName}
+                className={cn(
+                  'h-1 flex-1 rounded-full transition-colors duration-200',
+                  i > stageIdx
+                    ? 'bg-surface-sunken'
+                    : isFailed
+                      ? 'bg-status-failed'
+                      : isAwaitingApproval
+                        ? 'bg-status-paused'
+                        : 'bg-primary',
+                )}
               />
             ))}
           </div>
         </div>
 
-        {/* Awaiting approval notice */}
         {isAwaitingApproval && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/15 p-3.5 font-mono text-xs text-amber-200 font-semibold">
-            This run is paused and requires your review before proceeding.
+          <div className="rounded-lg border border-status-paused/35 bg-status-paused-soft px-3.5 py-2.5 text-xs text-status-paused">
+            This run is paused and requires your approval to continue.
           </div>
         )}
 
-        {/* Error message */}
         {isFailed && run.error_message && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/15 p-3.5 font-mono text-xs text-red-200 font-semibold">
+          <div className="rounded-lg border border-status-failed/35 bg-status-failed-soft px-3.5 py-2.5 text-xs text-status-failed">
             {run.error_message}
           </div>
         )}
 
-        {/* Timing and metadata */}
-        <div className="flex items-center justify-between border-t border-slate-800 pt-3 font-mono text-xs text-slate-200">
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-cyan-400" />
-            <span className="font-bold text-white tabular-nums text-sm">{elapsed || '00:00'}</span>
-            <span className="text-xs text-slate-300 font-medium">
-              ({sseConnected ? 'SSE LIVE' : 'REST POLL'})
+            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="font-mono font-medium text-foreground tabular-nums">
+              {elapsed || '00:00'}
             </span>
+            <span>{sseConnected ? '· Live' : '· Polling'}</span>
           </div>
-          <div className="flex items-center gap-2.5">
-            {run.total_tokens_used > 0 && (
-              <a
-                href="/tokens"
-                title="View in Token Tracker"
-                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-300 font-mono text-[11px] hover:bg-sky-500/20 transition-colors"
-              >
-                <Zap className="h-3 w-3 text-sky-400" />
-                <span>{run.total_tokens_used.toLocaleString()} tok</span>
-              </a>
-            )}
-            <span className="text-xs text-slate-300 uppercase font-semibold">Single-Pass Workflow</span>
-          </div>
+
+          {run.total_tokens_used > 0 && (
+            <Link
+              href="/tokens"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-sunken px-2.5 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:border-border-strong"
+            >
+              <Zap className="h-3 w-3 text-primary" />
+              <span>{run.total_tokens_used.toLocaleString()} tok</span>
+            </Link>
+          )}
         </div>
       </CardContent>
     </Card>

@@ -8,17 +8,13 @@ export default function ProjectsPage() {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Research Missions Ledger"
-        description="Catalog of autonomous investigations, hypotheses, and knowledge synthesis artifacts"
+        title="Missions"
+        description="Research investigations, hypotheses, and synthesized evidence artifacts"
       >
-        <Button
-          asChild
-          size="sm"
-          className="bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs font-bold border border-blue-400/40 shadow-lg shadow-blue-500/20 px-4 py-2"
-        >
+        <Button asChild variant="primary" size="sm">
           <Link href="/projects/new">
-            <Plus className="h-4 w-4 mr-1.5" />
-            INITIALIZE MISSION
+            <Plus className="h-4 w-4" />
+            <span>New mission</span>
           </Link>
         </Button>
       </PageHeader>

@@ -118,7 +118,7 @@ export interface ResearchPlan {
 
 export interface AgentEvent {
   id: string;
-  agent_name: 'supervisor' | 'planner' | 'researcher' | 'system';
+  agent_name: 'supervisor' | 'planner' | 'researcher' | 'critic' | 'system';
   event_type: string;
   summary: string;
   input_ref: string | null;

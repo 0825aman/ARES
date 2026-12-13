@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { EvaluationDashboardResponse } from '@/lib/types/evaluation';
+import type { AgentScorecardsResponse, EvaluationDashboardResponse } from '@/lib/types/evaluation';
 
 export async function getEvaluationDashboard(): Promise<EvaluationDashboardResponse> {
   return apiFetch<EvaluationDashboardResponse>('/api/v1/evaluations/dashboard');
@@ -29,4 +29,8 @@ export async function evaluateCustomText(data: {
     method: 'POST',
     body: JSON.stringify(data),
   });
+}
+
+export async function getAgentScorecards(): Promise<AgentScorecardsResponse> {
+  return apiFetch<AgentScorecardsResponse>('/api/v1/evaluations/agents');
 }

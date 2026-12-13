@@ -1,39 +1,72 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useTheme } from 'next-themes';
 import {
-  Brain,
-  LayoutDashboard,
+  Activity,
+  ChevronsUpDown,
+  Compass,
   FolderOpen,
+  LayoutDashboard,
+  LogOut,
+  Monitor,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings,
-  LogOut,
-  Cpu,
-  Layers,
-  Sparkles,
-  Bot,
-  Zap,
+  ShieldCheck,
+  Sun,
   X,
-  Compass,
-  Activity,
+  Zap,
 } from 'lucide-react';
 import { type LucideIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils/cn';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { startAresTour } from '@/components/tutorial/AresGuidedTour';
+
+const SIDEBAR_COLLAPSED_KEY = 'ares_sidebar_collapsed_v1';
 
 interface NavItemProps {
   href: string;
   icon: LucideIcon;
   label: string;
-  badge?: string;
   shortcut?: string;
   exact?: boolean;
+  collapsed?: boolean;
+  tourTarget?: string;
   onClick?: () => void;
 }
 
-function NavItem({ href, icon: Icon, label, badge, shortcut, exact = false, onClick }: NavItemProps) {
+function NavItem({
+  href,
+  icon: Icon,
+  label,
+  shortcut,
+  exact = false,
+  collapsed = false,
+  tourTarget,
+  onClick,
+}: NavItemProps) {
   const pathname = usePathname();
 
   let active = false;
@@ -47,197 +80,471 @@ function NavItem({ href, icon: Icon, label, badge, shortcut, exact = false, onCl
     active = pathname === href;
   }
 
-  return (
+  const linkEl = (
     <Link
       href={href}
       onClick={onClick}
-      className={cn('sidebar-nav-item group justify-between', active && 'active')}
+      data-tour-target={tourTarget}
+      aria-label={collapsed ? label : undefined}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'relative flex items-center rounded-full text-[13px] font-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+        collapsed ? 'h-9 w-9 justify-center mx-auto' : 'h-9 justify-between px-3',
+        active
+          ? 'bg-primary-soft text-primary'
+          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+      )}
     >
-      <div className="flex items-center gap-2.5">
-        <Icon className={cn('nav-icon h-4 w-4 shrink-0')} />
-        <span>{label}</span>
-      </div>
-      <div className="flex items-center gap-1.5">
-        {badge && (
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">
-            {badge}
-          </span>
-        )}
-        {shortcut && (
-          <span className="text-[9px] font-mono text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity">
-            {shortcut}
-          </span>
-        )}
-      </div>
+      {active && !collapsed && (
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-primary"
+        />
+      )}
+      <span className={cn('flex items-center min-w-0', !collapsed && 'gap-2.5')}>
+        <Icon
+          className={cn(
+            'h-4 w-4 shrink-0',
+            active ? 'text-primary' : 'text-muted-foreground',
+          )}
+        />
+        {!collapsed && <span className="truncate">{label}</span>}
+      </span>
+      {!collapsed && shortcut && (
+        <span className="text-[11px] text-subtle-foreground shrink-0 pl-2">
+          {shortcut}
+        </span>
+      )}
     </Link>
   );
+
+  if (collapsed) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{linkEl}</TooltipTrigger>
+        <TooltipContent side="right">
+          <span>{label}</span>
+          {shortcut && <span className="ml-2 text-muted-foreground">{shortcut}</span>}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return linkEl;
 }
 
 export interface SidebarProps {
   onNavigate?: () => void;
   onClose?: () => void;
+  inDrawer?: boolean;
   className?: string;
 }
 
-export function Sidebar({ onNavigate, onClose, className }: SidebarProps = {}) {
+export function Sidebar({
+  onNavigate,
+  onClose,
+  inDrawer = false,
+  className,
+}: SidebarProps = {}) {
+  const router = useRouter();
   const { user, logout } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    if (inDrawer) return;
+    try {
+      const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+      if (saved === 'true') {
+        setCollapsed(true);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }, [inDrawer]);
+
+  // Global keyboard shortcuts Cmd/Ctrl + 1..6
+  useEffect(() => {
+    if (inDrawer) return;
+    const routes: Record<string, string> = {
+      '1': '/',
+      '2': '/projects',
+      '3': '/tokens',
+      '4': '/evaluations',
+      '5': '/guardrails',
+      '6': '/settings',
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const route = routes[event.key];
+      if (route) {
+        event.preventDefault();
+        router.push(route);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [inDrawer, router]);
+
+  const isCollapsed = !inDrawer && collapsed;
+
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   return (
-    <aside className={cn('sidebar flex h-full w-64 flex-col shrink-0 select-none border-r border-slate-800', className)}>
-      {/* Brand Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800/80 shrink-0">
-        <Link
-          href="/"
-          onClick={onClose}
-          className="flex items-center gap-3 group cursor-pointer"
-          title="Go to Mission Control Dashboard"
+    <TooltipProvider delayDuration={150}>
+      <aside
+        className={cn(
+          'flex h-full flex-col shrink-0 select-none bg-background border-r border-border text-foreground transition-[width] duration-200 ease-out',
+          isCollapsed ? 'w-16' : 'w-[248px]',
+          className,
+        )}
+      >
+        {/* Top Wordmark + Collapse / Mobile Close */}
+        <div
+          className={cn(
+            'flex h-14 items-center shrink-0 border-b border-border',
+            isCollapsed ? 'justify-center px-2' : 'justify-between px-4',
+          )}
         >
-          <div className="relative flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden bg-slate-900 border border-blue-500/30 shadow-md shadow-sky-500/20 ring-1 ring-sky-400/30 shrink-0 p-1 group-hover:border-blue-400 group-hover:ring-sky-400/50 transition-all duration-300">
-            <img
-              src="/ares-logo.png"
-              alt="ARES Logo"
-              className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-            />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-bold text-white tracking-wider font-mono group-hover:text-sky-300 transition-colors">
+          <Link
+            href="/"
+            onClick={() => {
+              onNavigate?.();
+              onClose?.();
+            }}
+            className={cn(
+              'flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+              isCollapsed && 'justify-center',
+            )}
+            title="ARES Mission Control"
+          >
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card p-1 overflow-hidden">
+              <img
+                src="/ares-logo.png"
+                alt="ARES"
+                className="h-full w-full object-contain"
+              />
+            </div>
+            {!isCollapsed && (
+              <span className="text-[15px] font-semibold tracking-tight text-foreground">
                 ARES
               </span>
-              <span className="text-[9px] font-mono px-1 py-0.5 rounded bg-sky-500/20 text-sky-400 border border-sky-500/30 font-semibold leading-none">
-                PRO
-              </span>
-            </div>
-            <p className="text-[10px] font-mono leading-none mt-1 text-slate-400 group-hover:text-slate-300 transition-colors">
-              Autonomous Research &amp; Evidence
-            </p>
-          </div>
-        </Link>
+            )}
+          </Link>
 
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors md:hidden"
-            title="Close menu"
-            aria-label="Close menu"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        )}
-      </div>
-
-      {/* Live AI Engine Status Card */}
-      <div className="mx-3 mt-3 p-3 rounded-lg bg-slate-900/90 border border-slate-800 shadow-inner">
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[10px] font-mono font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            Gemini 3.1 Flash
-          </span>
-          <span className="text-[9px] font-mono text-emerald-400 font-bold bg-emerald-500/10 px-1 py-0.5 rounded border border-emerald-500/20">
-            ACTIVE
-          </span>
-        </div>
-        <div className="flex items-center gap-1 text-[9px] font-mono text-slate-400 truncate">
-          <span className="text-slate-500">FAILOVER:</span>
-          <span className="text-slate-300 font-medium">GROQ</span>
-          <span className="text-slate-600">→</span>
-          <span className="text-slate-300 font-medium">OPENROUTER</span>
-        </div>
-      </div>
-
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        <p className="px-3 mb-2 text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500">
-          Workspaces
-        </p>
-        <NavItem href="/" icon={LayoutDashboard} label="Mission Control" shortcut="⌘1" exact onClick={onNavigate} />
-        <NavItem href="/projects" icon={FolderOpen} label="Research Missions" shortcut="⌘2" onClick={onNavigate} />
-        <NavItem href="/projects/new" icon={Plus} label="New Mission" badge="NEW" shortcut="⌘3" exact onClick={onNavigate} />
-        <NavItem href="/tokens" icon={Zap} label="Token Tracker" badge="LIVE" shortcut="⌘4" exact onClick={onNavigate} />
-        <NavItem href="/evaluations" icon={Activity} label="Agent & LLM Evals" badge="EVAL" shortcut="⌘5" exact onClick={onNavigate} />
-
-        {/* Multi-Agent Swarm Telemetry Section */}
-        <div className="pt-4 pb-1">
-          <p className="px-3 mb-2 text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500 flex items-center justify-between">
-            <span>Agent Swarm</span>
-            <span className="text-[9px] text-sky-400 font-normal">4 Nodes</span>
-          </p>
-          <div className="grid grid-cols-2 gap-1.5 px-1">
-            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-slate-900/60 border border-slate-800 text-[10px] font-mono text-slate-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>
-              <span className="truncate">Planner</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-slate-900/60 border border-slate-800 text-[10px] font-mono text-slate-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-              <span className="truncate">Researcher</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-slate-900/60 border border-slate-800 text-[10px] font-mono text-slate-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-violet-400"></span>
-              <span className="truncate">Supervisor</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-slate-900/60 border border-slate-800 text-[10px] font-mono text-slate-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400"></span>
-              <span className="truncate">Critic</span>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      {/* Bottom Telemetry & User Controls */}
-      <div className="p-3 border-t border-slate-800/80 space-y-1.5">
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate?.();
-            startAresTour();
-          }}
-          className="sidebar-nav-item w-full group justify-between hover:bg-slate-800/60"
-        >
-          <div className="flex items-center gap-2.5">
-            <Compass className="nav-icon h-4 w-4 shrink-0 text-sky-400" />
-            <span>Product Tour</span>
-          </div>
-          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20 font-semibold">
-            GUIDE
-          </span>
-        </button>
-
-        <NavItem href="/settings" icon={Settings} label="System & Fallbacks" exact onClick={onNavigate} />
-
-        {user && (
-          <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between px-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="h-6 w-6 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] font-mono text-sky-400 font-bold">
-                {user.username.charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-200 truncate">{user.username}</p>
-                <p className="text-[9px] font-mono text-slate-500 uppercase">{user.role}</p>
-              </div>
-            </div>
+          {inDrawer && onClose ? (
             <button
               type="button"
-              onClick={() => logout()}
-              title="Sign out"
-              className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-slate-800 transition-colors"
+              onClick={onClose}
+              aria-label="Close navigation menu"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
+          ) : !inDrawer && !isCollapsed ? (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          ) : null}
+        </div>
+
+        {/* Collapse restore row when icon-rail mode */}
+        {isCollapsed && (
+          <div className="flex justify-center pt-2.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={toggleCollapsed}
+                  aria-label="Expand sidebar"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <PanelLeftOpen className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Expand sidebar</TooltipContent>
+            </Tooltip>
           </div>
         )}
 
-        <div className="flex items-center justify-between px-2 pt-1 text-[9px] font-mono text-slate-500">
-          <span>ARES Core v0.1.0</span>
-          <span className="text-emerald-500 flex items-center gap-1">
-            <span className="h-1 w-1 rounded-full bg-emerald-500"></span>
-            WAL MODE
-          </span>
+        {/* Prominent Pill Primary Action */}
+        <div className={cn('px-3 pt-3 pb-2 shrink-0', isCollapsed && 'px-2')}>
+          {isCollapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="primary"
+                  size="icon"
+                  asChild
+                  className="mx-auto flex h-9 w-9"
+                >
+                  <Link
+                    href="/projects/new"
+                    data-tour-target="new-mission"
+                    aria-label="New mission"
+                    onClick={onNavigate}
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right">New mission</TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button variant="primary" size="md" asChild className="w-full">
+              <Link
+                href="/projects/new"
+                data-tour-target="new-mission"
+                onClick={onNavigate}
+              >
+                <Plus className="h-4 w-4" />
+                <span>New mission</span>
+              </Link>
+            </Button>
+          )}
         </div>
-      </div>
-    </aside>
+
+        {/* Navigation Groups */}
+        <nav
+          aria-label="Main navigation"
+          className={cn(
+            'flex-1 overflow-y-auto py-3 space-y-5',
+            isCollapsed ? 'px-2' : 'px-3',
+          )}
+        >
+          <div className="space-y-1">
+            {!isCollapsed && (
+              <p className="px-3 pb-1 text-[11px] font-medium text-subtle-foreground">
+                Workspace
+              </p>
+            )}
+            <NavItem
+              href="/"
+              icon={LayoutDashboard}
+              label="Mission Control"
+              shortcut="⌘1"
+              exact
+              collapsed={isCollapsed}
+              tourTarget="nav-dashboard"
+              onClick={onNavigate}
+            />
+            <NavItem
+              href="/projects"
+              icon={FolderOpen}
+              label="Missions"
+              shortcut="⌘2"
+              collapsed={isCollapsed}
+              tourTarget="nav-projects"
+              onClick={onNavigate}
+            />
+          </div>
+
+          <div className="space-y-1">
+            {!isCollapsed && (
+              <p className="px-3 pb-1 text-[11px] font-medium text-subtle-foreground">
+                Observe
+              </p>
+            )}
+            <NavItem
+              href="/tokens"
+              icon={Zap}
+              label="Token usage"
+              shortcut="⌘3"
+              exact
+              collapsed={isCollapsed}
+              tourTarget="nav-tokens"
+              onClick={onNavigate}
+            />
+            <NavItem
+              href="/evaluations"
+              icon={Activity}
+              label="Evaluations"
+              shortcut="⌘4"
+              exact
+              collapsed={isCollapsed}
+              tourTarget="nav-evaluations"
+              onClick={onNavigate}
+            />
+            <NavItem
+              href="/guardrails"
+              icon={ShieldCheck}
+              label="Guardrails"
+              shortcut="⌘5"
+              exact
+              collapsed={isCollapsed}
+              tourTarget="nav-guardrails"
+              onClick={onNavigate}
+            />
+          </div>
+        </nav>
+
+        {/* Footer: Settings, Product Tour, User Menu */}
+        <div
+          className={cn(
+            'border-t border-border py-3 space-y-1 shrink-0',
+            isCollapsed ? 'px-2' : 'px-3',
+          )}
+        >
+          <NavItem
+            href="/settings"
+            icon={Settings}
+            label="Settings"
+            shortcut="⌘6"
+            exact
+            collapsed={isCollapsed}
+            tourTarget="nav-settings"
+            onClick={onNavigate}
+          />
+
+          {isCollapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigate?.();
+                    startAresTour();
+                  }}
+                  aria-label="Product tour"
+                  className="mx-auto flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Compass className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Product tour</TooltipContent>
+            </Tooltip>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate?.();
+                startAresTour();
+              }}
+              className="flex h-9 w-full items-center gap-2.5 rounded-full px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Compass className="h-4 w-4 shrink-0" />
+              <span>Product tour</span>
+            </button>
+          )}
+
+          {user && (
+            <div className="pt-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="User menu"
+                    className={cn(
+                      'flex w-full items-center rounded-xl border border-transparent p-1.5 text-left transition-colors duration-150 hover:border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isCollapsed ? 'justify-center' : 'justify-between gap-2',
+                    )}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface-sunken text-xs font-medium text-primary">
+                        {user.username.charAt(0).toUpperCase()}
+                      </span>
+                      {!isCollapsed && (
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] font-medium text-foreground">
+                            {user.username}
+                          </span>
+                          <span className="block truncate text-[11px] text-muted-foreground capitalize">
+                            {user.role}
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                    {!isCollapsed && (
+                      <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    )}
+                  </button>
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent
+                  side="top"
+                  align={isCollapsed ? 'center' : 'start'}
+                  className="w-52 p-1.5"
+                >
+                  <DropdownMenuLabel className="px-2 py-1.5 font-normal">
+                    <p className="truncate text-xs font-medium text-foreground">
+                      {user.username}
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground capitalize">
+                      {user.role}
+                    </p>
+                  </DropdownMenuLabel>
+
+                  <DropdownMenuSeparator />
+
+                  <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-subtle-foreground">
+                    Theme
+                  </DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={mounted ? theme ?? 'dark' : 'dark'}
+                    onValueChange={(value) => setTheme(value)}
+                  >
+                    <DropdownMenuRadioItem value="dark" className="cursor-pointer gap-2 text-xs">
+                      <Moon className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>Dark</span>
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="light" className="cursor-pointer gap-2 text-xs">
+                      <Sun className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>Paper Light</span>
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="system" className="cursor-pointer gap-2 text-xs">
+                      <Monitor className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>System</span>
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+
+                  <DropdownMenuSeparator />
+
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      onNavigate?.();
+                      void logout();
+                    }}
+                    className="cursor-pointer gap-2 text-xs text-status-failed focus:text-status-failed"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign out</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
+        </div>
+      </aside>
+    </TooltipProvider>
   );
 }

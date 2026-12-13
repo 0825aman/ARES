@@ -1,157 +1,210 @@
 'use client';
 
-import { X, ExternalLink, CheckCircle2, XCircle, FileText, BookOpen, ArrowRight } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  XCircle,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import type { Citation } from '@/lib/types/run';
 
 interface CitationDetailProps {
-  citation: Citation;
+  citation: Citation | null;
   onClose: () => void;
+  onOpenSource?: (sourceId: string) => void;
 }
 
-export function CitationDetail({ citation, onClose }: CitationDetailProps) {
+export function CitationDetail({
+  citation,
+  onClose,
+  onOpenSource,
+}: CitationDetailProps) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/20" />
+    <Sheet
+      open={citation !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <SheetContent side="right">
+        {citation && (
+          <div className="space-y-6">
+            <SheetHeader className="pb-4 border-b border-border pr-8">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary-soft px-2.5 py-0.5 font-mono text-xs font-medium text-primary">
+                    {citation.citation_key}
+                  </span>
+                  <Badge
+                    tone={citation.is_verified ? 'status-verified' : 'status-neutral'}
+                  >
+                    {citation.is_verified ? (
+                      <>
+                        <CheckCircle2 className="h-3 w-3 mr-1" />
+                        Verified
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="h-3 w-3 mr-1" />
+                        Unverified
+                      </>
+                    )}
+                  </Badge>
+                </div>
 
-      {/* Slide-out panel */}
-      <div
-        className="relative z-10 w-full max-w-md bg-white shadow-xl flex flex-col h-full border-l border-slate-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-sm font-semibold text-slate-800">
-              {citation.citation_key}
-            </span>
-            <Badge
-              variant="secondary"
-              className={`text-xs ${
-                citation.is_verified
-                  ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-slate-100 text-slate-500'
-              }`}
-            >
-              {citation.is_verified ? (
-                <><CheckCircle2 className="h-3 w-3 mr-1" /> Verified</>
-              ) : (
-                <><XCircle className="h-3 w-3 mr-1" /> Unverified</>
-              )}
-            </Badge>
-          </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-7 w-7">
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-
-        {/* Scrollable content */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-          {/* APA formatted citation */}
-          {citation.apa_formatted && (
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">
-                APA Citation
-              </p>
-              <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 px-3 py-2.5 rounded border border-slate-100">
-                {citation.apa_formatted}
-              </p>
-            </div>
-          )}
-
-          {/* Traceability chain */}
-          <div>
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-2">
-              Traceability Chain
-            </p>
-            <div className="space-y-2">
-              {/* Report → Citation */}
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <FileText className="h-3.5 w-3.5 text-blue-500" />
-                <span className="font-medium text-slate-700">Report</span>
-                <ArrowRight className="h-3 w-3 text-slate-300" />
-                <span className="font-mono text-slate-600">{citation.citation_key}</span>
-              </div>
-
-              {/* Reference details */}
-              <div className="ml-5 space-y-1 text-xs text-slate-500">
-                {citation.page_reference && (
-                  <p><span className="font-medium">Page:</span> {citation.page_reference}</p>
-                )}
-                {citation.section_reference && (
-                  <p><span className="font-medium">Section:</span> {citation.section_reference}</p>
+                {citation.source_id && onOpenSource && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const srcId = citation.source_id!;
+                      onClose();
+                      onOpenSource(srcId);
+                    }}
+                  >
+                    <span>Open in Sources</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
                 )}
               </div>
 
-              {/* Citation → Evidence */}
-              <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
-                <BookOpen className="h-3.5 w-3.5 text-violet-500" />
-                <span className="font-medium text-slate-700">Evidence Record</span>
-              </div>
-              <div className="ml-5 text-xs text-slate-400 font-mono break-all">
-                {citation.evidence_id}
-              </div>
+              <SheetTitle className="pt-2">Citation traceability</SheetTitle>
+              <SheetDescription>
+                Provenance chain linking this report reference to underlying evidence.
+              </SheetDescription>
+            </SheetHeader>
 
-              {/* Evidence → Source */}
-              {citation.source_id && (
-                <>
-                  <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
-                    <BookOpen className="h-3.5 w-3.5 text-emerald-500" />
-                    <span className="font-medium text-slate-700">Source</span>
+            {citation.apa_formatted && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  APA citation
+                </p>
+                <p className="rounded-xl border border-border bg-surface-sunken px-3.5 py-3 text-[13px] leading-[20px] text-foreground">
+                  {citation.apa_formatted}
+                </p>
+              </div>
+            )}
+
+            {citation.ieee_formatted && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  IEEE citation
+                </p>
+                <p className="rounded-xl border border-border bg-surface-sunken px-3.5 py-3 text-[13px] leading-[20px] text-foreground">
+                  {citation.ieee_formatted}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <p className="text-xs font-medium text-muted-foreground">
+                Traceability chain
+              </p>
+              <div className="rounded-xl border border-border bg-surface-sunken p-3.5 space-y-3 text-xs">
+                <div className="flex items-center gap-2 text-foreground">
+                  <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span className="font-medium">Report reference</span>
+                  <ArrowRight className="h-3 w-3 text-subtle-foreground" />
+                  <span className="font-mono text-primary">
+                    {citation.citation_key}
+                  </span>
+                </div>
+
+                {(citation.page_reference || citation.section_reference) && (
+                  <div className="pl-5 space-y-1 text-muted-foreground">
+                    {citation.page_reference && (
+                      <p>
+                        <span className="text-foreground font-medium">Page:</span>{' '}
+                        {citation.page_reference}
+                      </p>
+                    )}
+                    {citation.section_reference && (
+                      <p>
+                        <span className="text-foreground font-medium">Section:</span>{' '}
+                        {citation.section_reference}
+                      </p>
+                    )}
                   </div>
-                  <div className="ml-5 text-xs text-slate-400 font-mono break-all">
-                    {citation.source_id}
+                )}
+
+                <div className="space-y-1 border-t border-border pt-2.5">
+                  <div className="flex items-center gap-2 text-foreground">
+                    <BookOpen className="h-3.5 w-3.5 text-agent-supervisor shrink-0" />
+                    <span className="font-medium">Evidence record</span>
                   </div>
-                </>
-              )}
+                  <p className="pl-5 font-mono text-[11px] text-muted-foreground break-all">
+                    {citation.evidence_id}
+                  </p>
+                </div>
+
+                {citation.source_id && (
+                  <div className="space-y-1 border-t border-border pt-2.5">
+                    <div className="flex items-center gap-2 text-foreground">
+                      <BookOpen className="h-3.5 w-3.5 text-status-verified shrink-0" />
+                      <span className="font-medium">Source record</span>
+                    </div>
+                    <p className="pl-5 font-mono text-[11px] text-muted-foreground break-all">
+                      {citation.source_id}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {(citation.doi || citation.url) && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  External link
+                </p>
+                {citation.doi ? (
+                  <a
+                    href={`https://doi.org/${citation.doi}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline break-all"
+                  >
+                    <span>DOI: {citation.doi}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                ) : citation.url ? (
+                  <a
+                    href={citation.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline break-all"
+                  >
+                    <span>{citation.url}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                ) : null}
+              </div>
+            )}
+
+            {citation.validation_notes && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Validation notes
+                </p>
+                <p className="rounded-xl border border-status-paused/35 bg-status-paused-soft px-3.5 py-2.5 text-xs leading-[18px] text-status-paused">
+                  {citation.validation_notes}
+                </p>
+              </div>
+            )}
           </div>
-
-          {/* DOI / URL */}
-          {(citation.doi || citation.url) && (
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">
-                External Link
-              </p>
-              {citation.doi ? (
-                <a
-                  href={`https://doi.org/${citation.doi}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-blue-600 hover:underline flex items-center gap-1"
-                >
-                  DOI: {citation.doi}
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              ) : citation.url ? (
-                <a
-                  href={citation.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-blue-600 hover:underline flex items-center gap-1 break-all"
-                >
-                  {citation.url}
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                </a>
-              ) : null}
-            </div>
-          )}
-
-          {/* Validation notes */}
-          {citation.validation_notes && (
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">
-                Validation Notes
-              </p>
-              <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded leading-relaxed">
-                {citation.validation_notes}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

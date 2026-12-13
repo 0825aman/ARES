@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Select,
@@ -15,8 +15,8 @@ import { ApiError } from '@/lib/api/client';
 import type { ProjectStatus } from '@/lib/types/project';
 
 const STATUS_OPTIONS: { value: ProjectStatus; label: string }[] = [
-  { value: 'not_started', label: 'Not Started' },
-  { value: 'in_progress', label: 'In Progress' },
+  { value: 'not_started', label: 'Queued' },
+  { value: 'in_progress', label: 'Running' },
   { value: 'completed', label: 'Completed' },
   { value: 'archived', label: 'Archived' },
 ];
@@ -24,11 +24,20 @@ const STATUS_OPTIONS: { value: ProjectStatus; label: string }[] = [
 interface StatusSelectorProps {
   projectId: string;
   currentStatus: ProjectStatus;
+  onStatusChange?: (next: ProjectStatus) => void;
 }
 
-export function StatusSelector({ projectId, currentStatus }: StatusSelectorProps) {
+export function StatusSelector({
+  projectId,
+  currentStatus,
+  onStatusChange,
+}: StatusSelectorProps) {
   const [status, setStatus] = useState<ProjectStatus>(currentStatus);
   const [isUpdating, setIsUpdating] = useState(false);
+
+  useEffect(() => {
+    setStatus(currentStatus);
+  }, [currentStatus]);
 
   async function handleChange(newStatus: ProjectStatus) {
     if (newStatus === status) return;
@@ -36,9 +45,11 @@ export function StatusSelector({ projectId, currentStatus }: StatusSelectorProps
     try {
       await updateProject(projectId, { status: newStatus });
       setStatus(newStatus);
-      toast.success('Status updated.');
+      onStatusChange?.(newStatus);
+      toast.success('Mission status updated.');
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Failed to update status.';
+      const message =
+        err instanceof ApiError ? err.message : 'Failed to update status.';
       toast.error(message);
     } finally {
       setIsUpdating(false);
@@ -48,14 +59,17 @@ export function StatusSelector({ projectId, currentStatus }: StatusSelectorProps
   return (
     <div className="relative">
       {isUpdating && (
-        <Loader2 className="h-3 w-3 animate-spin absolute -top-1 -right-1 text-muted-foreground" />
+        <Loader2 className="h-3 w-3 animate-spin absolute -top-1 -right-1 text-primary z-10" />
       )}
       <Select
         value={status}
         onValueChange={(v) => handleChange(v as ProjectStatus)}
         disabled={isUpdating}
       >
-        <SelectTrigger className="w-36 h-8 text-xs">
+        <SelectTrigger
+          aria-label="Mission status"
+          className="w-36 h-8 text-xs rounded-full"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

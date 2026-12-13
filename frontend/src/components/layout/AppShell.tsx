@@ -1,10 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X, Plus } from 'lucide-react';
+import { Menu, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Sidebar } from './Sidebar';
+import { SystemStatusPopover } from './SystemStatusPopover';
+import { ThemeToggle } from './ThemeToggle';
 import { AresGuidedTour } from '@/components/tutorial/AresGuidedTour';
 
 interface AppShellProps {
@@ -16,84 +25,108 @@ export function AppShell({ children }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isLoginPage = pathname === '/login';
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (mobileMenuOpen) {
+      document.documentElement.dataset.wxoDrawerOpen = 'true';
+    } else {
+      delete document.documentElement.dataset.wxoDrawerOpen;
+    }
+    return () => {
+      delete document.documentElement.dataset.wxoDrawerOpen;
+    };
+  }, [mobileMenuOpen]);
+
   if (isLoginPage) {
     return (
-      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+      <main className="min-h-screen bg-background text-foreground">
         {children}
       </main>
     );
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-100 flex-col md:flex-row">
-      {/* Desktop Sidebar (Pinned on screens >= md) */}
+    <div className="flex h-screen flex-col md:flex-row overflow-hidden bg-background text-foreground">
+      {/* Desktop Sidebar */}
       <div className="hidden md:flex h-full shrink-0">
         <Sidebar />
       </div>
 
-      {/* Mobile Top Navigation Bar (Only on screens < md) */}
-      <header className="md:hidden flex items-center justify-between px-4 py-3 bg-slate-900/95 border-b border-slate-800 backdrop-blur-md shrink-0 z-30">
-        <div className="flex items-center gap-3">
-          <button
+      {/* Mobile Top Bar */}
+      <header className="md:hidden flex h-14 items-center justify-between gap-2 px-4 bg-background/90 border-b border-border backdrop-blur-md shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Button
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:text-white hover:bg-slate-700 transition-colors"
-            aria-label="Toggle navigation menu"
+            variant="ghost"
+            size="icon"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            className="h-8 w-8 rounded-lg shrink-0"
           >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
-          
-          <Link href="/" className="flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
-            <div className="relative h-7 w-7 rounded-lg overflow-hidden bg-slate-900 border border-blue-500/40 p-0.5 shrink-0 shadow-xs flex items-center justify-center">
-              <img src="/ares-logo.png" alt="ARES Logo" className="h-full w-full object-contain" />
+            <Menu className="h-4 w-4" />
+          </Button>
+
+          <Link
+            href="/"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-2 min-w-0"
+          >
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card p-1 overflow-hidden">
+              <img src="/ares-logo.png" alt="ARES" className="h-full w-full object-contain" />
             </div>
-            <span className="font-mono text-sm font-bold text-white tracking-wider">ARES</span>
-            <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-sky-500/20 text-sky-400 border border-sky-500/30 font-semibold leading-none">
-              PRO
+            <span className="text-[15px] font-semibold tracking-tight text-foreground truncate">
+              ARES
             </span>
           </Link>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 font-mono text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>LIVE</span>
-          </div>
-          <Link
-            href="/projects/new"
-            onClick={() => setMobileMenuOpen(false)}
-            className="p-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-500/20 border border-blue-400/40"
-            title="Initialize Mission"
-          >
-            <Plus className="h-4 w-4" />
-          </Link>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <SystemStatusPopover compact />
+          <ThemeToggle />
+          <Button variant="primary" size="icon" asChild className="h-8 w-8">
+            <Link
+              href="/projects/new"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="New mission"
+              title="New mission"
+            >
+              <Plus className="h-4 w-4" />
+            </Link>
+          </Button>
         </div>
       </header>
 
-      {/* Mobile Drawer Backdrop & Slide-out Sheet (Only on screens < md) */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm transition-opacity md:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-          aria-hidden="true"
-        />
-      )}
+      {/* Mobile Slide-Over Navigation Sheet */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent
+          side="left"
+          padded={false}
+          hideClose
+          className="w-[272px] max-w-[85vw] sm:w-[272px] sm:max-w-[272px] bg-background md:hidden"
+        >
+          <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+          <SheetDescription className="sr-only">
+            Primary ARES workspace navigation
+          </SheetDescription>
+          <Sidebar
+            inDrawer
+            onNavigate={() => setMobileMenuOpen(false)}
+            onClose={() => setMobileMenuOpen(false)}
+            className="w-full border-r-0"
+          />
+        </SheetContent>
+      </Sheet>
 
-      {/* Mobile Off-Canvas Drawer */}
-      <div
-        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#090D16] shadow-2xl transition-transform duration-300 ease-in-out md:hidden flex flex-col ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <Sidebar onNavigate={() => setMobileMenuOpen(false)} onClose={() => setMobileMenuOpen(false)} className="w-full border-r-0" />
-      </div>
-
-      {/* Main Content Area */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-slate-950">
+      {/* Main Content Column */}
+      <main className="flex flex-col flex-1 min-w-0 overflow-hidden bg-background">
         {children}
-      </div>
+      </main>
 
-      {/* Interactive Guided Onboarding Tour */}
+      {/* Guided Product Tour */}
       <AresGuidedTour />
     </div>
   );

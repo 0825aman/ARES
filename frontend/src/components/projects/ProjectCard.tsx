@@ -1,55 +1,58 @@
 import Link from 'next/link';
-import { StatusBadge } from './StatusBadge';
+import { ArrowUpRight } from 'lucide-react';
+import { Card } from '@/components/ui/card';
 import { CategoryBadge } from './CategoryBadge';
-import { formatDate } from '@/lib/utils/format';
+import { StatusBadge } from './StatusBadge';
 import type { Project } from '@/lib/types/project';
-import { ArrowRight } from 'lucide-react';
+import { formatRelativeDate } from '@/lib/utils/format';
 
 interface ProjectCardProps {
   project: Project;
 }
 
 export function ProjectCard({ project }: ProjectCardProps) {
-  const shortId = project.id ? project.id.slice(0, 8) : '00000000';
+  const shortId = project.id.slice(0, 8);
+  const timestamp = project.updated_at || project.created_at;
 
   return (
-    <Link href={`/projects/${project.id}`} className="block group h-full">
-      <div className="tech-panel p-5 h-full flex flex-col justify-between relative overflow-hidden transition-all duration-200 group-hover:border-blue-500/60 group-hover:shadow-[0_0_25px_rgba(59,130,246,0.2)]">
-        {/* Top hover accent line */}
-        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-blue-500/0 to-transparent group-hover:via-blue-400/90 transition-all duration-500" />
-
-        <div>
-          {/* Top row: status badge and ID */}
-          <div className="flex items-center justify-between mb-3.5">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-semibold text-blue-300 bg-slate-950 border border-slate-700 px-2 py-0.5 rounded">
-                #{shortId}
-              </span>
-              <StatusBadge status={project.status} />
-            </div>
-            {project.category && <CategoryBadge category={project.category} />}
+    <Link
+      href={`/projects/${project.id}`}
+      className="group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      <Card
+        interactive
+        className="flex h-full flex-col justify-between p-5"
+      >
+        <div className="space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="text-[15.5px] font-medium leading-[22px] tracking-tight text-foreground line-clamp-2 transition-colors duration-150 group-hover:text-primary">
+              {project.title}
+            </h3>
+            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-subtle-foreground opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground group-hover:opacity-100" />
           </div>
 
-          {/* Title */}
-          <h3 className="font-mono text-sm font-bold text-white leading-snug line-clamp-2 mb-2 group-hover:text-blue-300 transition-colors">
-            {project.title}
-          </h3>
-
-          {/* Research question preview */}
-          <p className="text-xs text-slate-200 line-clamp-2 leading-relaxed mb-4 font-normal">
-            {project.research_question}
+          <p className="text-[13.5px] leading-[20px] text-muted-foreground line-clamp-2">
+            {project.research_question || 'No research question recorded yet.'}
           </p>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between mt-auto pt-3 border-t border-slate-800 font-mono text-xs">
-          <span className="text-slate-300 font-medium">{formatDate(project.created_at)}</span>
-          <div className="flex items-center gap-1.5 text-blue-400 group-hover:translate-x-1 transition-transform font-bold">
-            <span>WORKSPACE</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+        <div className="mt-5 space-y-3 pt-3.5 border-t border-border/70">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CategoryBadge category={project.category} />
+            <StatusBadge status={project.status} />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span
+              className="font-mono text-[11px] tabular-nums text-subtle-foreground"
+              title={`Mission ID ${project.id}`}
+            >
+              #{shortId}
+            </span>
+            <span>Updated {formatRelativeDate(timestamp)}</span>
           </div>
         </div>
-      </div>
+      </Card>
     </Link>
   );
 }

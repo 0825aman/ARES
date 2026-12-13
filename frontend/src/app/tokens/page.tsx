@@ -1,10 +1,26 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Zap, RefreshCw, Download, Terminal, AlertTriangle } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Download, History, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ApiConnectionError } from '@/components/common/ApiConnectionError';
 import { Button } from '@/components/ui/button';
-import { getTokenSummary } from '@/lib/api/tokens';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { getTokenSummary, triggerTokenBackfill } from '@/lib/api/tokens';
 import type { TokenSummaryResponse } from '@/lib/types/token';
 import { TokenOverviewCards } from '@/components/tokens/TokenOverviewCards';
 import { TokenPictographMatrix } from '@/components/tokens/TokenPictographMatrix';
@@ -15,132 +31,187 @@ import { MissionTokenLeaderboard } from '@/components/tokens/MissionTokenLeaderb
 
 export default function TokenTrackerPage() {
   const [data, setData] = useState<TokenSummaryResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [backfilling, setBackfilling] = useState(false);
+  const [backfillOpen, setBackfillOpen] = useState(false);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setError(null);
       const res = await getTokenSummary();
       setData(res);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load token telemetry data');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to load token usage analytics',
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchData();
-    // Auto-refresh every 30 seconds
     const interval = setInterval(fetchData, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchData]);
 
   const handleRefresh = () => {
     setRefreshing(true);
     fetchData();
   };
 
+  const handleBackfillConfirm = async () => {
+    setBackfilling(true);
+    try {
+      const res = await triggerTokenBackfill();
+      toast.success(
+        res.runs_backfilled > 0
+          ? `Backfilled token counts for ${res.runs_backfilled} historical run${res.runs_backfilled === 1 ? '' : 's'}.`
+          : 'All historical runs already had complete token counts.',
+      );
+      setBackfillOpen(false);
+      await fetchData();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to trigger token backfill.',
+      );
+    } finally {
+      setBackfilling(false);
+    }
+  };
+
   const handleExportJSON = () => {
     if (!data) return;
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ares_token_telemetry_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `ares_token_usage_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* Header */}
       <PageHeader
-        title="Token Telemetry & Analytics"
-        description="Real-time LLM token utilization, multi-agent resource allocation, and cognitive cost analytics"
+        title="Token usage"
+        description="Cumulative LLM consumption, multi-agent share, and run-level attribution"
       >
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="hidden sm:flex items-center gap-1.5 font-mono text-xs font-bold text-sky-400 bg-sky-500/10 px-2.5 py-1 rounded-full border border-sky-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            LIVE TRACKER
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportJSON}
-            disabled={!data || loading}
-            className="border-slate-800 bg-slate-900 hover:bg-slate-800 font-mono text-xs text-slate-300"
-          >
-            <Download className="mr-1.5 h-3.5 w-3.5" />
-            Export Telemetry
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={loading || refreshing}
-            className="border-slate-800 bg-slate-900 hover:bg-slate-800 font-mono text-xs text-sky-400"
-          >
-            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-        </div>
+        <Badge tone="status-running" dot className="hidden sm:inline-flex">
+          Live tracker
+        </Badge>
+
+        <AlertDialog open={backfillOpen} onOpenChange={setBackfillOpen}>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={loading || backfilling}
+              className="gap-1.5"
+            >
+              <History className="h-3.5 w-3.5" />
+              Backfill tokens
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Backfill historical token counts?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Scans earlier research runs without recorded token totals and estimates usage from their stored execution records. Existing non-zero token counts are preserved.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={backfilling}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault();
+                  void handleBackfillConfirm();
+                }}
+                disabled={backfilling}
+              >
+                {backfilling ? 'Backfilling...' : 'Run backfill'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleExportJSON}
+          disabled={!data || loading}
+          className="gap-1.5"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Export JSON
+        </Button>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleRefresh}
+          disabled={loading || refreshing}
+          className="gap-1.5"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+          />
+          Refresh
+        </Button>
       </PageHeader>
 
       <div className="page-content">
-        <div className="max-w-6xl space-y-6 pb-12">
-          {/* Error state */}
+        <div className="mx-auto max-w-[1200px] space-y-6 pb-12">
           {error && (
-            <div className="flex items-center gap-3 p-4 rounded-xl border border-red-500/40 bg-red-950/20 text-red-200 text-xs font-mono">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
-              <span>{error}. Please ensure the backend API service is active and responsive.</span>
-            </div>
+            <ApiConnectionError message={error} onRetry={fetchData} />
           )}
 
-          {/* Loading Skeleton */}
           {loading && !data && (
-            <div className="space-y-4 animate-pulse">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-32 rounded-xl bg-slate-900/60 border border-slate-800" />
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border bg-card overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="px-5 py-4 space-y-2.5">
+                    <Skeleton className="h-3.5 w-24" />
+                    <Skeleton className="h-8 w-28" />
+                    <Skeleton className="h-3 w-36" />
+                  </div>
                 ))}
               </div>
-              <div className="h-48 rounded-xl bg-slate-900/60 border border-slate-800" />
-              <div className="h-72 rounded-xl bg-slate-900/60 border border-slate-800" />
+              <Card className="p-5">
+                <Skeleton className="h-40 w-full" />
+              </Card>
+              <Card className="p-5">
+                <Skeleton className="h-60 w-full" />
+              </Card>
             </div>
           )}
 
-          {/* Main Content */}
           {data && (
             <>
-              {/* Top KPI Cards, Context Split, and Research Equivalents */}
               <TokenOverviewCards data={data} />
-
-              {/* Interactive Pictograph Unit Matrix */}
               <TokenPictographMatrix data={data} />
-
-              {/* Timeline Burn Dynamics Area Graph */}
               <TokenBurnTimelineChart timeline={data.timeline} />
 
-              {/* Agent Distribution Donut & Efficiency Gauges */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-6">
-                  <AgentDistributionDonut agents={data.by_agent} totalTokens={data.total_tokens} />
-                </div>
-                <div className="lg:col-span-6">
-                  <TokenEfficiencyGauge
-                    efficiencyScore={data.efficiency_score}
-                    models={data.by_model}
-                    totalTokens={data.total_tokens}
-                  />
-                </div>
-              </div>
+              <AgentDistributionDonut
+                agents={data.by_agent}
+                totalTokens={data.total_tokens}
+              />
 
-              {/* Mission Token Leaderboard */}
-              <MissionTokenLeaderboard runs={data.top_runs} totalTokens={data.total_tokens} />
+              <TokenEfficiencyGauge
+                efficiencyScore={data.efficiency_score}
+                models={data.by_model}
+                totalTokens={data.total_tokens}
+              />
+
+              <MissionTokenLeaderboard
+                runs={data.top_runs}
+                totalTokens={data.total_tokens}
+              />
             </>
           )}
         </div>

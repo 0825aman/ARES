@@ -7,21 +7,25 @@ interface PlaceholderSectionProps {
   description: string;
 }
 
-export function PlaceholderSection({ icon: Icon, title, description }: PlaceholderSectionProps) {
+export function PlaceholderSection({
+  icon: Icon,
+  title,
+  description,
+}: PlaceholderSectionProps) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-300 bg-white p-5">
+    <div className="rounded-xl border border-dashed border-border-strong bg-card p-5">
       <div className="flex items-start gap-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 shrink-0">
-          <Icon className="h-4 w-4 text-slate-400" />
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-sunken shrink-0">
+          <Icon className="h-4 w-4 text-muted-foreground" />
         </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-sm font-medium text-slate-700">{title}</span>
-            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-slate-100 text-slate-500">
-              Phase 2
-            </Badge>
+        <div className="flex-1 min-w-0 space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-foreground">{title}</span>
+            <Badge tone="neutral">Preview</Badge>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">{description}</p>
+          <p className="text-xs leading-[18px] text-muted-foreground">
+            {description}
+          </p>
         </div>
       </div>
     </div>

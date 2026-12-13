@@ -1,16 +1,35 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Hanken_Grotesk, Newsreader, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { AppShell } from '@/components/layout/AppShell';
+import { ThemeProvider } from '@/components/layout/ThemeProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { AuthProvider } from '@/lib/hooks/useAuth';
 import { WxoChatWidget } from '@/components/layout/WxoChatWidget';
 
-const inter = Inter({ subsets: ['latin'] });
+const hankenGrotesk = Hanken_Grotesk({
+  subsets: ['latin'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  variable: '--font-serif',
+  display: 'swap',
+  adjustFontFallback: false,
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-mono',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'ARES — Autonomous Research & Evidence System',
-  description: 'ARES — Autonomous Research & Evidence System powered by multi-agent swarm intelligence',
+  description:
+    'ARES — Autonomous Research & Evidence System powered by multi-agent swarm intelligence',
 };
 
 export default function RootLayout({
@@ -19,14 +38,25 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
-        <AuthProvider>
-          <AppShell>{children}</AppShell>
-          <Toaster position="bottom-right" />
-          {/* IBM watsonx Orchestrate ARES assistant — visible on all pages */}
-          <WxoChatWidget />
-        </AuthProvider>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${hankenGrotesk.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="font-sans antialiased bg-background text-foreground">
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="dark"
+          enableSystem
+          disableTransitionOnChange
+        >
+          <AuthProvider>
+            <AppShell>{children}</AppShell>
+            <Toaster position="top-right" />
+            {/* IBM watsonx Orchestrate ARES assistant */}
+            <WxoChatWidget />
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

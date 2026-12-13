@@ -1,96 +1,98 @@
 'use client';
 
 import { useState } from 'react';
-import { Search, Layers, Cpu, ShieldCheck, PieChart } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { getAgentStyle } from '@/lib/constants/agentTokens';
 import type { AgentTokenUsage } from '@/lib/types/token';
+import { cn } from '@/lib/utils/cn';
 
 interface AgentDistributionDonutProps {
   agents: AgentTokenUsage[];
   totalTokens: number;
 }
 
-export function AgentDistributionDonut({ agents, totalTokens }: AgentDistributionDonutProps) {
+function formatCompactTokens(tokens: number): string {
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
+  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
+  return tokens.toLocaleString();
+}
+
+export function AgentDistributionDonut({
+  agents,
+  totalTokens,
+}: AgentDistributionDonutProps) {
   const [hoveredAgent, setHoveredAgent] = useState<AgentTokenUsage | null>(null);
 
-  // SVG Donut geometry
-  const size = 220;
-  const strokeWidth = 28;
+  const size = 180;
+  const strokeWidth = 13;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
+  const activeCount = agents.filter((a) => a.percentage > 0).length;
+  const gapPx = activeCount > 1 ? 4 : 0;
 
-  // Compute stroke-dasharray and stroke-dashoffset for each slice
   let accumulatedPercent = 0;
   const slices = agents.map((agent) => {
-    const strokeDasharray = `${(agent.percentage / 100) * circumference} ${circumference}`;
+    const rawLen = (agent.percentage / 100) * circumference;
+    const drawLen = Math.max(rawLen - gapPx, agent.percentage > 0 ? 2 : 0);
+    const strokeDasharray = `${drawLen} ${circumference}`;
     const strokeDashoffset = -((accumulatedPercent / 100) * circumference);
     accumulatedPercent += agent.percentage;
     return {
       agent,
+      style: getAgentStyle(agent.agent, agent.label),
       strokeDasharray,
       strokeDashoffset,
     };
   });
 
-  const getAgentIcon = (iconName: string) => {
-    switch (iconName) {
-      case 'Search':
-        return <Search className="h-4 w-4" />;
-      case 'Layers':
-        return <Layers className="h-4 w-4" />;
-      case 'Cpu':
-        return <Cpu className="h-4 w-4" />;
-      case 'ShieldCheck':
-        return <ShieldCheck className="h-4 w-4" />;
-      default:
-        return <Cpu className="h-4 w-4" />;
-    }
-  };
+  const hoveredStyle = hoveredAgent
+    ? getAgentStyle(hoveredAgent.agent, hoveredAgent.label)
+    : null;
 
   return (
-    <div className="tech-panel rounded-xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl">
-      <div className="flex items-center justify-between border-b border-slate-800/80 pb-4 mb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <PieChart className="h-4 w-4 text-violet-400" />
-            <h3 className="font-mono text-sm font-bold uppercase tracking-wider text-white">
-              Swarm Agent Token Allocation
-            </h3>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Distribution of compute across autonomous agent specializations
-          </p>
-        </div>
+    <Card className="h-full p-5 flex flex-col justify-between space-y-4">
+      <div className="border-b border-border pb-4 space-y-0.5">
+        <h2 className="text-[15px] font-medium text-foreground">
+          Agent token allocation
+        </h2>
+        <p className="text-[13px] text-muted-foreground">
+          Proportional token share across planner, researcher, supervisor, and critic stages.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-        {/* SVG Donut Chart */}
-        <div className="md:col-span-5 flex justify-center items-center relative">
-          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="transform -rotate-90">
-            {/* Background ring */}
+        <div className="md:col-span-4 relative flex items-center justify-center">
+          <svg
+            width={size}
+            height={size}
+            viewBox={`0 0 ${size} ${size}`}
+            className="-rotate-90"
+            role="img"
+            aria-label="Agent token allocation ring"
+          >
             <circle
               cx={size / 2}
               cy={size / 2}
               r={radius}
               fill="transparent"
-              stroke="#1e293b"
+              stroke="hsl(var(--surface-sunken))"
               strokeWidth={strokeWidth}
             />
 
-            {/* Agent slices */}
-            {slices.map(({ agent, strokeDasharray, strokeDashoffset }, idx) => {
+            {slices.map(({ agent, style, strokeDasharray, strokeDashoffset }) => {
               const isHovered = hoveredAgent?.agent === agent.agent;
               return (
                 <circle
-                  key={idx}
+                  key={agent.agent}
                   cx={size / 2}
                   cy={size / 2}
                   r={radius}
                   fill="transparent"
-                  stroke={agent.color}
-                  strokeWidth={isHovered ? strokeWidth + 6 : strokeWidth}
+                  stroke={style.cssColor}
+                  strokeWidth={isHovered ? strokeWidth + 3 : strokeWidth}
                   strokeDasharray={strokeDasharray}
                   strokeDashoffset={strokeDashoffset}
-                  className="cursor-pointer transition-all duration-300"
+                  className="cursor-pointer transition-[stroke-width] duration-150"
                   onMouseEnter={() => setHoveredAgent(agent)}
                   onMouseLeave={() => setHoveredAgent(null)}
                 />
@@ -98,69 +100,78 @@ export function AgentDistributionDonut({ agents, totalTokens }: AgentDistributio
             })}
           </svg>
 
-          {/* Center Text Readout */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-            {hoveredAgent ? (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+            {hoveredAgent && hoveredStyle ? (
               <>
-                <span className="text-[11px] font-mono uppercase text-slate-400 tracking-wider">
-                  {hoveredAgent.agent}
+                <span className={cn('text-xs font-medium', hoveredStyle.textClass)}>
+                  {hoveredStyle.label}
                 </span>
-                <span className="text-xl font-bold font-mono text-white">
+                <span className="font-mono text-[26px] font-medium leading-tight text-foreground tabular-nums">
                   {hoveredAgent.percentage}%
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">
-                  {(hoveredAgent.tokens / 1000).toFixed(0)}K Tokens
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {formatCompactTokens(hoveredAgent.tokens)} tok
                 </span>
               </>
             ) : (
               <>
-                <span className="text-[10px] font-mono uppercase text-slate-500 tracking-wider">
-                  Swarm Total
+                <span className="text-xs text-muted-foreground">Swarm total</span>
+                <span className="font-mono text-[26px] font-medium leading-tight text-foreground tabular-nums">
+                  {formatCompactTokens(totalTokens)}
                 </span>
-                <span className="text-xl font-bold font-mono text-white">
-                  {(totalTokens / 1000).toFixed(0)}K
-                </span>
-                <span className="text-[10px] font-mono text-emerald-400 font-semibold">
-                  4 Active Nodes
+                <span className="text-xs text-subtle-foreground">
+                  {agents.length} agents
                 </span>
               </>
             )}
           </div>
         </div>
 
-        {/* Agent Cards Legend */}
-        <div className="md:col-span-7 space-y-2.5">
+        <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {agents.map((agent) => {
+            const style = getAgentStyle(agent.agent, agent.label);
             const isHovered = hoveredAgent?.agent === agent.agent;
             return (
               <div
                 key={agent.agent}
                 onMouseEnter={() => setHoveredAgent(agent)}
                 onMouseLeave={() => setHoveredAgent(null)}
-                className={`p-3 rounded-lg border transition-all duration-200 cursor-pointer ${
+                className={cn(
+                  'rounded-lg border px-3 py-2.5 transition-colors duration-150 cursor-pointer',
                   isHovered
-                    ? `${agent.bgColor} ${agent.borderColor} shadow-md ring-1 ring-white/20`
-                    : 'bg-slate-950/60 border-slate-800/80 hover:bg-slate-800/40'
-                }`}
+                    ? 'border-border-strong bg-accent'
+                    : 'border-border bg-surface-sunken',
+                )}
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span style={{ color: agent.color }}>{getAgentIcon(agent.icon)}</span>
-                    <span className="text-xs font-mono font-bold text-white">{agent.label}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={cn('h-2.5 w-2.5 shrink-0 rounded-full', style.dotClass)}
+                      aria-hidden="true"
+                    />
+                    <span className="text-[13.5px] font-medium text-foreground truncate">
+                      {style.label}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2 font-mono text-xs">
-                    <span className="text-slate-400">{agent.calls} calls</span>
-                    <span style={{ color: agent.color }} className="font-bold">
-                      {agent.tokens.toLocaleString()} tok ({agent.percentage}%)
+                  <div className="flex items-center gap-2.5 text-xs shrink-0">
+                    <span className="font-mono text-muted-foreground tabular-nums">
+                      {agent.calls} calls
+                    </span>
+                    <span className="font-mono font-medium text-foreground tabular-nums">
+                      {agent.tokens.toLocaleString()} ({agent.percentage}%)
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">{agent.description}</p>
+                {agent.description && (
+                  <p className="mt-1 text-xs text-muted-foreground line-clamp-1">
+                    {agent.description}
+                  </p>
+                )}
               </div>
             );
           })}
         </div>
       </div>
-    </div>
+    </Card>
   );
 }

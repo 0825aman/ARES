@@ -1,8 +1,9 @@
 'use client';
 
-import { useRef, useState, useCallback } from 'react';
-import { Upload, X, FileText, File } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { AlertCircle, File, FileText, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils/cn';
 
 interface PendingFile {
   file: File;
@@ -13,6 +14,7 @@ interface PendingFile {
 interface FileUploadAreaProps {
   onFilesChange: (files: File[]) => void;
   disabled?: boolean;
+  serverRejected?: Array<{ filename: string; reason: string }>;
 }
 
 const ALLOWED_EXTS = ['.pdf', '.docx', '.txt'];
@@ -24,13 +26,19 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function getFileIcon(name: string) {
+function FileTypeIcon({ name }: { name: string }) {
   const ext = name.toLowerCase().split('.').pop();
-  if (ext === 'pdf') return <FileText className="h-4 w-4 text-red-500" />;
-  return <File className="h-4 w-4 text-blue-500" />;
+  if (ext === 'pdf') {
+    return <FileText className="h-4 w-4 text-status-failed shrink-0" />;
+  }
+  return <File className="h-4 w-4 text-primary shrink-0" />;
 }
 
-export function FileUploadArea({ onFilesChange, disabled = false }: FileUploadAreaProps) {
+export function FileUploadArea({
+  onFilesChange,
+  disabled = false,
+  serverRejected = [],
+}: FileUploadAreaProps) {
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -38,7 +46,7 @@ export function FileUploadArea({ onFilesChange, disabled = false }: FileUploadAr
   const validateFile = (file: File): string | undefined => {
     const ext = '.' + file.name.toLowerCase().split('.').pop();
     if (!ALLOWED_EXTS.includes(ext)) {
-      return `Unsupported type '${ext}'. Accepted: PDF, DOCX, TXT.`;
+      return `Unsupported file type '${ext}'. Accepted: PDF, DOCX, TXT.`;
     }
     if (file.size > MAX_SIZE_MB * 1024 * 1024) {
       return `Exceeds ${MAX_SIZE_MB} MB size limit.`;
@@ -46,22 +54,31 @@ export function FileUploadArea({ onFilesChange, disabled = false }: FileUploadAr
     return undefined;
   };
 
-  const addFiles = useCallback((newFiles: FileList | File[]) => {
-    const fileArray = Array.from(newFiles);
-    setPendingFiles((prev) => {
-      const updated = [...prev];
-      for (const file of fileArray) {
-        const error = validateFile(file);
-        const isDup = updated.some((p) => p.file.name === file.name && p.file.size === file.size);
-        if (!isDup) {
-          updated.push({ file, id: `${file.name}-${file.size}-${Date.now()}`, error });
+  const addFiles = useCallback(
+    (newFiles: FileList | File[]) => {
+      const fileArray = Array.from(newFiles);
+      setPendingFiles((prev) => {
+        const updated = [...prev];
+        for (const file of fileArray) {
+          const error = validateFile(file);
+          const isDup = updated.some(
+            (p) => p.file.name === file.name && p.file.size === file.size,
+          );
+          if (!isDup) {
+            updated.push({
+              file,
+              id: `${file.name}-${file.size}-${Date.now()}`,
+              error,
+            });
+          }
         }
-      }
-      const validFiles = updated.filter((p) => !p.error).map((p) => p.file);
-      onFilesChange(validFiles);
-      return updated;
-    });
-  }, [onFilesChange]);
+        const validFiles = updated.filter((p) => !p.error).map((p) => p.file);
+        onFilesChange(validFiles);
+        return updated;
+      });
+    },
+    [onFilesChange],
+  );
 
   const removeFile = (id: string) => {
     setPendingFiles((prev) => {
@@ -73,27 +90,42 @@ export function FileUploadArea({ onFilesChange, disabled = false }: FileUploadAr
 
   return (
     <div className="space-y-3">
-      {/* Drop zone */}
       <div
-        onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-label="Drop PDF, DOCX or TXT (max 20 MB)"
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!disabled) setIsDragging(true);
+        }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={(e) => {
           e.preventDefault();
           setIsDragging(false);
-          addFiles(e.dataTransfer.files);
+          if (!disabled) addFiles(e.dataTransfer.files);
         }}
         onClick={() => !disabled && inputRef.current?.click()}
-        className={`
-          border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors
-          ${isDragging ? 'border-blue-400 bg-blue-50' : 'border-slate-300 bg-white hover:border-slate-400'}
-          ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
-        `}
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+        className={cn(
+          'rounded-xl border border-dashed p-6 text-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          isDragging
+            ? 'border-primary bg-primary-soft'
+            : 'border-border-strong bg-surface-sunken/50 hover:border-primary/60',
+          disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
+        )}
       >
-        <Upload className="h-8 w-8 text-slate-400 mx-auto mb-2" />
-        <p className="text-sm text-slate-600">
-          Drag files here or <span className="text-blue-600 font-medium">browse</span>
+        <Upload className="h-6 w-6 text-muted-foreground mx-auto mb-2" />
+        <p className="text-sm text-foreground">
+          Drop PDF, DOCX or TXT (max {MAX_SIZE_MB} MB)
         </p>
-        <p className="text-xs text-slate-400 mt-1">PDF, DOCX, TXT — max {MAX_SIZE_MB} MB each</p>
+        <p className="text-xs text-muted-foreground mt-1">
+          or <span className="text-primary font-medium">browse files</span>
+        </p>
         <input
           ref={inputRef}
           type="file"
@@ -105,39 +137,67 @@ export function FileUploadArea({ onFilesChange, disabled = false }: FileUploadAr
         />
       </div>
 
-      {/* File list */}
       {pendingFiles.length > 0 && (
         <div className="space-y-2">
           {pendingFiles.map((pf) => (
             <div
               key={pf.id}
-              className={`flex items-center gap-3 px-3 py-2 rounded-lg border text-sm ${
+              className={cn(
+                'flex items-center gap-3 rounded-lg border px-3 py-2 text-sm',
                 pf.error
-                  ? 'border-red-200 bg-red-50'
-                  : 'border-slate-200 bg-slate-50'
-              }`}
+                  ? 'border-status-failed/35 bg-status-failed-soft'
+                  : 'border-border bg-card',
+              )}
             >
-              <span className="shrink-0">{getFileIcon(pf.file.name)}</span>
+              <FileTypeIcon name={pf.file.name} />
               <div className="flex-1 min-w-0">
-                <p className={`truncate font-medium ${pf.error ? 'text-red-700' : 'text-slate-700'}`}>
+                <p
+                  className={cn(
+                    'truncate text-[13px] font-medium',
+                    pf.error ? 'text-status-failed' : 'text-foreground',
+                  )}
+                >
                   {pf.file.name}
                 </p>
                 {pf.error ? (
-                  <p className="text-xs text-red-500">{pf.error}</p>
+                  <p className="text-xs text-status-failed">{pf.error}</p>
                 ) : (
-                  <p className="text-xs text-slate-400">{formatBytes(pf.file.size)}</p>
+                  <p className="font-mono text-[11px] text-muted-foreground">
+                    {formatBytes(pf.file.size)}
+                  </p>
                 )}
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 shrink-0"
-                onClick={(e) => { e.stopPropagation(); removeFile(pf.id); }}
+                aria-label={`Remove ${pf.file.name}`}
+                className="h-7 w-7 shrink-0"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  removeFile(pf.id);
+                }}
                 disabled={disabled}
               >
-                <X className="h-3 w-3" />
+                <X className="h-3.5 w-3.5" />
               </Button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {serverRejected.length > 0 && (
+        <div className="space-y-1.5" role="alert">
+          {serverRejected.map((rej, idx) => (
+            <div
+              key={`${rej.filename}-${idx}`}
+              className="flex items-start gap-2 rounded-lg border border-status-failed/35 bg-status-failed-soft px-3 py-2 text-xs text-status-failed"
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <span className="font-medium">{rej.filename}: </span>
+                <span>{rej.reason}</span>
+              </div>
             </div>
           ))}
         </div>

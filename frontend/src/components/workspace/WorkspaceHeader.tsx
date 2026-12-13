@@ -24,13 +24,17 @@ import {
 import { StatusSelector } from './StatusSelector';
 import { deleteProject } from '@/lib/api/projects';
 import { ApiError } from '@/lib/api/client';
-import type { Project } from '@/lib/types/project';
+import type { Project, ProjectStatus } from '@/lib/types/project';
 
 interface WorkspaceHeaderProps {
   project: Project;
+  onStatusChange?: (status: ProjectStatus) => void;
 }
 
-export function WorkspaceHeader({ project }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({
+  project,
+  onStatusChange,
+}: WorkspaceHeaderProps) {
   const router = useRouter();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -39,15 +43,15 @@ export function WorkspaceHeader({ project }: WorkspaceHeaderProps) {
     setIsDeleting(true);
     try {
       await deleteProject(project.id);
-      toast.success('Project deleted.');
+      toast.success('Mission deleted.');
       router.push('/projects');
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
-        toast.error('Project not found.');
+        toast.error('Mission not found.');
         router.push('/projects');
       } else {
-        toast.error('Failed to delete project.');
+        toast.error('Failed to delete mission.');
       }
     } finally {
       setIsDeleting(false);
@@ -57,23 +61,31 @@ export function WorkspaceHeader({ project }: WorkspaceHeaderProps) {
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        <StatusSelector projectId={project.id} currentStatus={project.status} />
+      <div className="flex items-center gap-2 shrink-0">
+        <StatusSelector
+          projectId={project.id}
+          currentStatus={project.status}
+          onStatusChange={onStatusChange}
+        />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
+            <Button
+              variant="secondary"
+              size="icon"
+              className="h-8 w-8 rounded-full"
+              aria-label="More mission actions"
+            >
               <MoreHorizontal className="h-4 w-4" />
-              <span className="sr-only">More actions</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
+              className="cursor-pointer text-status-failed focus:text-status-failed"
               onClick={() => setDeleteDialogOpen(true)}
             >
               <Trash2 className="h-4 w-4 mr-2" />
-              Delete Project
+              Delete mission
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -84,8 +96,8 @@ export function WorkspaceHeader({ project }: WorkspaceHeaderProps) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete &ldquo;{project.title}&rdquo;?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. The research project and all associated data will be
-              permanently deleted.
+              This action cannot be undone. The mission, its runs, evidence records,
+              and exported reports will be permanently removed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -95,7 +107,7 @@ export function WorkspaceHeader({ project }: WorkspaceHeaderProps) {
               disabled={isDeleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isDeleting ? 'Deleting…' : 'Delete'}
+              {isDeleting ? 'Deleting…' : 'Delete mission'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

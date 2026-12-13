@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { FlaskConical, Loader2, Network, ArrowRight, ScanSearch, Zap, Terminal, Globe } from 'lucide-react';
+import { Globe, Loader2, Network, ArrowRight, Play } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -14,7 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils/cn';
 import { FileUploadArea } from './FileUploadArea';
 import { startRun, uploadDocuments } from '@/lib/api/runs';
 import { ApiError } from '@/lib/api/client';
@@ -27,28 +29,52 @@ interface ResearchFormProps {
   onRunStarted: (run: ResearchRun) => void;
 }
 
-function parseInitialLanguage(q: string): { cleanQuestion: string; langCode: string } {
-  const match = q.match(/\[(?:Target Output Language|Output Language|Target Language|Language):\s*([^\]]+)\]/i);
+function parseInitialLanguage(q: string): {
+  cleanQuestion: string;
+  langCode: string;
+} {
+  const match = q.match(
+    /\[(?:Target Output Language|Output Language|Target Language|Language):\s*([^\]]+)\]/i,
+  );
   if (!match) return { cleanQuestion: q, langCode: 'en' };
   const targetStr = match[1].trim().toLowerCase();
   const found = SUPPORTED_LANGUAGES.find(
-    (l) => l.name.toLowerCase() === targetStr || targetStr.includes(l.name.toLowerCase()) || targetStr.includes(l.native.toLowerCase())
+    (l) =>
+      l.name.toLowerCase() === targetStr ||
+      targetStr.includes(l.name.toLowerCase()) ||
+      targetStr.includes(l.native.toLowerCase()),
   );
   return {
-    cleanQuestion: q.replace(/\s*\[(?:Target Output Language|Output Language|Target Language|Language):\s*[^\]]+\]/i, '').trim(),
+    cleanQuestion: q
+      .replace(
+        /\s*\[(?:Target Output Language|Output Language|Target Language|Language):\s*[^\]]+\]/i,
+        '',
+      )
+      .trim(),
     langCode: found ? found.code : 'en',
   };
 }
 
-export function ResearchForm({ projectId, defaultQuestion, onRunStarted }: ResearchFormProps) {
+export function ResearchForm({
+  projectId,
+  defaultQuestion,
+  onRunStarted,
+}: ResearchFormProps) {
   const initial = parseInitialLanguage(defaultQuestion);
   const [question, setQuestion] = useState(initial.cleanQuestion);
   const [language, setLanguage] = useState<string>(initial.langCode);
   const [useWeb, setUseWeb] = useState(true);
   const [useDocs, setUseDocs] = useState(false);
-  const [workflowMode, setWorkflowMode] = useState<'sequential' | 'multi_agent'>('multi_agent');
-  const [verificationDepth, setVerificationDepth] = useState<'basic' | 'thorough'>('basic');
+  const [workflowMode, setWorkflowMode] = useState<'sequential' | 'multi_agent'>(
+    'multi_agent',
+  );
+  const [verificationDepth, setVerificationDepth] = useState<'basic' | 'thorough'>(
+    'basic',
+  );
   const [files, setFiles] = useState<File[]>([]);
+  const [serverRejected, setServerRejected] = useState<
+    Array<{ filename: string; reason: string }>
+  >([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
 
@@ -62,10 +88,11 @@ export function ResearchForm({ projectId, defaultQuestion, onRunStarted }: Resea
       return;
     }
     if (useDocs && files.length === 0) {
-      setSourceError('Upload at least one document when using document research.');
+      setSourceError('Upload at least one document for document research.');
       return;
     }
     setSourceError(null);
+    setServerRejected([]);
 
     if (!question.trim()) {
       toast.error('Research question is required.');
@@ -78,13 +105,18 @@ export function ResearchForm({ projectId, defaultQuestion, onRunStarted }: Resea
 
       if (useDocs && files.length > 0) {
         const uploadResult = await uploadDocuments(projectId, files);
+        if (uploadResult.rejected.length > 0) {
+          setServerRejected(uploadResult.rejected);
+        }
         if (uploadResult.uploaded.length === 0) {
-          toast.error('All files were rejected. Please check the file format.');
+          toast.error('All uploaded files were rejected.');
           return;
         }
         documentIds = uploadResult.uploaded.map((d) => d.id);
         if (uploadResult.rejected.length > 0) {
-          toast.warning(`${uploadResult.rejected.length} file(s) were rejected and won't be used.`);
+          toast.warning(
+            `${uploadResult.rejected.length} file(s) rejected; proceeding with ${uploadResult.uploaded.length}.`,
+          );
         }
       }
 
@@ -102,10 +134,13 @@ export function ResearchForm({ projectId, defaultQuestion, onRunStarted }: Resea
         verification_depth: verificationDepth,
       });
 
-      toast.success('Research mission dispatched successfully.');
+      toast.success('Research run started.');
       onRunStarted(run);
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Failed to start research. Please try again.';
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Failed to start run. Please try again.';
       toast.error(msg);
     } finally {
       setIsSubmitting(false);
@@ -113,101 +148,106 @@ export function ResearchForm({ projectId, defaultQuestion, onRunStarted }: Resea
   }
 
   return (
-    <Card className="tech-panel border-slate-700 bg-slate-900 shadow-2xl relative overflow-hidden">
-      {/* Top subtle glow line */}
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-blue-500/60 to-transparent" />
-
-      <CardHeader className="pb-3 border-b border-slate-800">
-        <CardTitle className="font-mono text-sm font-bold text-white flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-blue-400" />
-          DISPATCH AUTONOMOUS SWARM MISSION
-        </CardTitle>
-        <CardDescription className="font-mono text-xs text-slate-300 font-medium">
-          Configure multi-agent coordination parameters and information retrieval channels.
+    <Card>
+      <CardHeader className="pb-4 border-b border-border">
+        <CardTitle>New research run</CardTitle>
+        <CardDescription>
+          Choose workflow architecture, retrieval channels, verification depth, and
+          output language.
         </CardDescription>
       </CardHeader>
+
       <CardContent className="pt-5">
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
-          {/* Research question */}
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
+          {/* Research Question */}
           <div className="space-y-1.5">
-            <Label htmlFor="research-question" className="font-mono text-xs font-bold text-slate-200">
-              Investigation Objective Query
-            </Label>
+            <Label htmlFor="research-question">Research question</Label>
             <Textarea
               id="research-question"
               rows={3}
+              dir="auto"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="What question should this autonomous swarm investigate?"
-              className="resize-none font-mono text-xs bg-slate-950 border-slate-700 text-white font-medium"
+              placeholder="What question should this research run investigate?"
+              className="resize-none"
               disabled={isSubmitting}
             />
-            <div className="flex justify-between font-mono text-xs text-slate-300">
-              <span>Primary research hypothesis or target query</span>
-              <span>{question.length}/1000</span>
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>Primary prompt for planning and retrieval</span>
+              <span className="font-mono">{question.length}/1000</span>
             </div>
           </div>
 
-          {/* Workflow mode */}
+          {/* Workflow Mode Radio Cards */}
           <div className="space-y-2">
-            <Label className="font-mono text-xs font-bold text-slate-200">Swarm Architecture Mode</Label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Label>Workflow mode</Label>
+            <div
+              role="radiogroup"
+              aria-label="Workflow mode"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+            >
               <button
                 type="button"
+                role="radio"
+                aria-checked={workflowMode === 'multi_agent'}
                 onClick={() => setWorkflowMode('multi_agent')}
                 disabled={isSubmitting}
-                className={`flex flex-col gap-1 rounded-lg border p-3.5 text-left transition-all relative overflow-hidden ${
+                className={cn(
+                  'flex flex-col gap-1.5 rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   workflowMode === 'multi_agent'
-                    ? 'border-violet-500/70 bg-violet-500/20 text-white shadow-[0_0_15px_rgba(139,92,246,0.2)]'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
-                }`}
+                    ? 'border-primary bg-primary-soft'
+                    : 'border-border bg-card hover:border-border-strong',
+                )}
               >
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-violet-300">
-                    <Network className="h-4 w-4" />
-                    Autonomous Multi-Agent Swarm
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                    <Network className="h-4 w-4 text-primary" />
+                    Multi-agent swarm
                   </span>
-                  <span className="telemetry-chip font-mono text-[10px] text-violet-200 border-violet-500/40 bg-violet-500/20 font-bold">
-                    RECOMMENDED
-                  </span>
+                  <Badge tone="primary">Recommended</Badge>
                 </div>
-                <span className="text-xs text-slate-200 mt-1 leading-snug font-normal">
-                  4-node cooperative state machine: Planner ➔ Researcher ➔ Supervisor ➔ Critic.
+                <span className="text-xs leading-[18px] text-muted-foreground">
+                  4-agent pipeline with planning, retrieval, supervision, and critic
+                  verification.
                 </span>
               </button>
 
               <button
                 type="button"
+                role="radio"
+                aria-checked={workflowMode === 'sequential'}
                 onClick={() => setWorkflowMode('sequential')}
                 disabled={isSubmitting}
-                className={`flex flex-col gap-1 rounded-lg border p-3.5 text-left transition-all ${
+                className={cn(
+                  'flex flex-col gap-1.5 rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   workflowMode === 'sequential'
-                    ? 'border-blue-500/70 bg-blue-500/20 text-white shadow-[0_0_15px_rgba(59,130,246,0.2)]'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
-                }`}
+                    ? 'border-primary bg-primary-soft'
+                    : 'border-border bg-card hover:border-border-strong',
+                )}
               >
-                <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-blue-300">
-                  <ArrowRight className="h-4 w-4" />
-                  Sequential Single-Pass
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                  <ArrowRight className="h-4 w-4 text-primary" />
+                  Sequential single-pass
                 </span>
-                <span className="text-xs text-slate-200 mt-1 leading-snug font-normal">
-                  Linear single-pass research workflow with basic citation generation.
+                <span className="text-xs leading-[18px] text-muted-foreground">
+                  Linear single-pass research pipeline with direct citation grounding.
                 </span>
               </button>
             </div>
           </div>
 
-          {/* Source selection */}
+          {/* Retrieval Channels */}
           <div className="space-y-2">
-            <Label className="font-mono text-xs font-bold text-slate-200">Retrieval Channels</Label>
+            <Label>Retrieval channels</Label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label
                 htmlFor="use-web"
-                className={`flex items-center gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
+                className={cn(
+                  'flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors duration-150',
                   useWeb
-                    ? 'border-blue-500/50 bg-blue-500/15 text-white'
-                    : 'border-slate-700 bg-slate-950 text-slate-300'
-                }`}
+                    ? 'border-primary bg-primary-soft'
+                    : 'border-border bg-card hover:border-border-strong',
+                )}
               >
                 <Checkbox
                   id="use-web"
@@ -217,20 +257,26 @@ export function ResearchForm({ projectId, defaultQuestion, onRunStarted }: Resea
                     setSourceError(null);
                   }}
                   disabled={isSubmitting}
+                  className="mt-0.5"
                 />
-                <div className="text-xs font-mono">
-                  <p className="font-bold text-white text-xs">Live Web Retrieval</p>
-                  <p className="text-xs text-slate-300 font-medium mt-0.5">Query search engines &amp; public documentation</p>
+                <div className="space-y-0.5">
+                  <p className="text-[13px] font-medium text-foreground">
+                    Live web search
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Query public web sources and academic literature
+                  </p>
                 </div>
               </label>
 
               <label
                 htmlFor="use-docs"
-                className={`flex items-center gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
+                className={cn(
+                  'flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors duration-150',
                   useDocs
-                    ? 'border-blue-500/50 bg-blue-500/15 text-white'
-                    : 'border-slate-700 bg-slate-950 text-slate-300'
-                }`}
+                    ? 'border-primary bg-primary-soft'
+                    : 'border-border bg-card hover:border-border-strong',
+                )}
               >
                 <Checkbox
                   id="use-docs"
@@ -240,111 +286,139 @@ export function ResearchForm({ projectId, defaultQuestion, onRunStarted }: Resea
                     setSourceError(null);
                   }}
                   disabled={isSubmitting}
+                  className="mt-0.5"
                 />
-                <div className="text-xs font-mono">
-                  <p className="font-bold text-white text-xs">Local Knowledge Ingestion</p>
-                  <p className="text-xs text-slate-300 font-medium mt-0.5">Process uploaded PDFs and reference documents</p>
+                <div className="space-y-0.5">
+                  <p className="text-[13px] font-medium text-foreground">
+                    Uploaded documents
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Index local PDF, DOCX, and TXT files
+                  </p>
                 </div>
               </label>
             </div>
             {sourceError && (
-              <p className="font-mono text-xs text-red-400 font-semibold pt-1">{sourceError}</p>
+              <p className="text-xs text-status-failed" role="alert">
+                {sourceError}
+              </p>
             )}
           </div>
 
-          {/* File upload */}
           {useDocs && (
-            <div className="space-y-1.5 pt-1">
-              <Label className="font-mono text-xs font-bold text-slate-200">Upload Target Documents</Label>
-              <FileUploadArea onFilesChange={setFiles} disabled={isSubmitting} />
+            <div className="space-y-2">
+              <Label>Reference documents</Label>
+              <FileUploadArea
+                onFilesChange={(nextFiles) => {
+                  setFiles(nextFiles);
+                  setServerRejected([]);
+                }}
+                serverRejected={serverRejected}
+                disabled={isSubmitting}
+              />
             </div>
           )}
 
-          {/* Verification depth */}
+          {/* Verification Depth */}
           <div className="space-y-2">
-            <Label className="font-mono text-xs font-bold text-slate-200">Grounding &amp; Claim Verification</Label>
-            <div className="grid grid-cols-2 gap-3">
+            <Label>Verification depth</Label>
+            <div
+              role="radiogroup"
+              aria-label="Verification depth"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+            >
               <button
                 type="button"
+                role="radio"
+                aria-checked={verificationDepth === 'basic'}
                 onClick={() => setVerificationDepth('basic')}
                 disabled={isSubmitting}
-                className={`flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors ${
+                className={cn(
+                  'flex flex-col gap-1 rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   verificationDepth === 'basic'
-                    ? 'border-slate-600 bg-slate-800 text-white font-bold'
-                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700'
-                }`}
+                    ? 'border-primary bg-primary-soft'
+                    : 'border-border bg-card hover:border-border-strong',
+                )}
               >
-                <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-100">
-                  <Zap className="h-3.5 w-3.5 text-amber-400" />
-                  Standard Grounding
+                <span className="text-[13px] font-medium text-foreground">
+                  Basic verification
                 </span>
-                <span className="text-xs text-slate-300 font-normal">
-                  Verifies key findings &amp; high-impact claims
+                <span className="text-xs text-muted-foreground">
+                  Verifies key findings and high-impact claims
                 </span>
               </button>
+
               <button
                 type="button"
+                role="radio"
+                aria-checked={verificationDepth === 'thorough'}
                 onClick={() => setVerificationDepth('thorough')}
                 disabled={isSubmitting}
-                className={`flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors ${
+                className={cn(
+                  'flex flex-col gap-1 rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   verificationDepth === 'thorough'
-                    ? 'border-slate-600 bg-slate-800 text-white font-bold'
-                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700'
-                }`}
+                    ? 'border-primary bg-primary-soft'
+                    : 'border-border bg-card hover:border-border-strong',
+                )}
               >
-                <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-100">
-                  <ScanSearch className="h-3.5 w-3.5 text-cyan-400" />
-                  Adversarial Deep Scan
+                <span className="text-[13px] font-medium text-foreground">
+                  Thorough audit
                 </span>
-                <span className="text-xs text-slate-300 font-normal">
-                  Full atomic claim extraction with cross-critic verification
+                <span className="text-xs text-muted-foreground">
+                  Full atomic claim extraction with critic cross-examination
                 </span>
               </button>
             </div>
           </div>
 
-          {/* Research Output Language */}
+          {/* Output Language */}
           <div className="space-y-1.5">
-            <Label htmlFor="run_language" className="font-mono text-xs font-bold text-slate-200 flex items-center gap-1.5">
-              <Globe className="h-3.5 w-3.5 text-blue-400" />
-              <span>Research Output Language</span>
+            <Label htmlFor="run_language" className="inline-flex items-center gap-1.5">
+              <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>Output language</span>
             </Label>
             <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger id="run_language" className="bg-slate-950 border-slate-700 font-mono text-xs text-white">
+              <SelectTrigger id="run_language">
                 <SelectValue placeholder="Select output language" />
               </SelectTrigger>
-              <SelectContent className="max-h-64 bg-slate-900 border-slate-800 text-slate-200">
+              <SelectContent className="max-h-64">
                 {SUPPORTED_LANGUAGES.map((lang) => (
-                  <SelectItem key={lang.code} value={lang.code} className="text-xs font-mono">
-                    <span className="font-semibold text-white">{lang.name}</span>{' '}
-                    <span className="text-slate-400">({lang.native})</span>
+                  <SelectItem key={lang.code} value={lang.code} className="text-xs">
+                    <span className="font-medium">{lang.name}</span>{' '}
+                    <span className="text-muted-foreground">({lang.native})</span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             {language !== 'en' && selectedLangObj && (
-              <p className="text-[11px] font-mono text-sky-300">
-                Synthesis Directive: Report, evidence analysis, and executive summary will be generated in <strong>{selectedLangObj.name} ({selectedLangObj.native})</strong>.
+              <p className="text-xs text-primary">
+                Synthesis report will be written in{' '}
+                <span className="font-medium">
+                  {selectedLangObj.name} ({selectedLangObj.native})
+                </span>
+                .
               </p>
             )}
           </div>
 
-          {/* Submit */}
-          <div className="flex justify-end pt-3 border-t border-slate-800">
+          {/* Sticky Primary Submit on Mobile */}
+          <div className="sticky bottom-0 z-10 -mx-6 px-6 py-3 bg-background/95 backdrop-blur-md border-t border-border sm:static sm:mx-0 sm:px-0 sm:py-0 sm:bg-transparent sm:backdrop-blur-none sm:border-t-0 flex justify-end">
             <Button
               type="submit"
+              variant="primary"
+              size="md"
               disabled={isSubmitting}
-              className="bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs font-bold border border-blue-400/40 shadow-lg shadow-blue-500/25 px-5 py-2"
+              className="w-full sm:w-auto"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />
-                  DISPATCHING SWARM…
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Starting run…</span>
                 </>
               ) : (
                 <>
-                  <FlaskConical className="h-3.5 w-3.5 mr-2" />
-                  DISPATCH MISSION
+                  <Play className="h-3.5 w-3.5" />
+                  <span>Start run</span>
                 </>
               )}
             </Button>

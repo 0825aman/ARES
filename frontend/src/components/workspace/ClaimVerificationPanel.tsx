@@ -1,9 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, AlertTriangle, CheckCircle2, XCircle, Info, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Info,
+  XCircle,
+  Zap,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { cn } from '@/lib/utils/cn';
 import type { Claim, VerificationStatus } from '@/lib/types/run';
 
 interface ClaimVerificationPanelProps {
@@ -12,62 +21,79 @@ interface ClaimVerificationPanelProps {
 
 function statusConfig(status: VerificationStatus): {
   label: string;
-  className: string;
+  tone:
+    | 'status-verified'
+    | 'status-paused'
+    | 'status-failed'
+    | 'status-neutral';
   icon: React.ReactNode;
 } {
   switch (status) {
     case 'supported':
       return {
         label: 'Supported',
-        className: 'bg-emerald-100 text-emerald-700',
-        icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+        tone: 'status-verified',
+        icon: <CheckCircle2 className="h-3 w-3" />,
       };
     case 'partially_supported':
       return {
         label: 'Partial',
-        className: 'bg-amber-100 text-amber-700',
-        icon: <Info className="h-3.5 w-3.5" />,
+        tone: 'status-paused',
+        icon: <Info className="h-3 w-3" />,
       };
     case 'contradicted':
       return {
         label: 'Contradicted',
-        className: 'bg-red-100 text-red-700',
-        icon: <XCircle className="h-3.5 w-3.5" />,
+        tone: 'status-failed',
+        icon: <XCircle className="h-3 w-3" />,
       };
     case 'insufficient_evidence':
       return {
         label: 'Insufficient',
-        className: 'bg-slate-100 text-slate-600',
-        icon: <AlertTriangle className="h-3.5 w-3.5" />,
+        tone: 'status-neutral',
+        icon: <AlertTriangle className="h-3 w-3" />,
       };
     case 'unverified':
       return {
         label: 'Unverified',
-        className: 'bg-slate-100 text-slate-500',
-        icon: <AlertTriangle className="h-3.5 w-3.5" />,
+        tone: 'status-neutral',
+        icon: <AlertTriangle className="h-3 w-3" />,
       };
     default:
       return {
-        label: status,
-        className: 'bg-slate-100 text-slate-500',
-        icon: <Info className="h-3.5 w-3.5" />,
+        label: status.replace(/_/g, ' '),
+        tone: 'status-neutral',
+        icon: <Info className="h-3 w-3" />,
       };
   }
 }
 
-function ConfidenceMeter({ confidence }: { confidence: number }) {
-  const pct = Math.round(confidence * 100);
-  const color =
-    pct >= 75 ? 'bg-emerald-500' : pct >= 50 ? 'bg-amber-500' : 'bg-red-500';
+function ConfidenceBar({
+  confidence,
+  status,
+}: {
+  confidence: number;
+  status: VerificationStatus;
+}) {
+  const pct = Math.max(0, Math.min(100, Math.round(confidence * 100)));
+  const fillClass =
+    status === 'contradicted'
+      ? 'bg-status-failed'
+      : status === 'partially_supported' || pct < 70
+        ? 'bg-status-paused'
+        : 'bg-status-verified';
+
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+    <div className="flex items-center gap-2.5">
+      <div className="flex-1 h-1 rounded-full bg-surface-sunken overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${color}`}
+          className={cn('h-full rounded-full transition-all duration-200', fillClass)}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="text-xs text-slate-500 shrink-0 w-8 text-right">{pct}%</span>
+      <span className="font-mono text-xs text-muted-foreground shrink-0 w-9 text-right tabular-nums">
+        {pct}%
+      </span>
     </div>
   );
 }
@@ -75,72 +101,100 @@ function ConfidenceMeter({ confidence }: { confidence: number }) {
 function ClaimRow({ claim }: { claim: Claim }) {
   const [expanded, setExpanded] = useState(false);
   const v = claim.verification;
-  const cfg = v ? statusConfig(v.verification_status) : {
-    label: 'Unverified',
-    className: 'bg-slate-100 text-slate-500',
-    icon: <AlertTriangle className="h-3.5 w-3.5" />,
-  };
+  const cfg = v
+    ? statusConfig(v.verification_status)
+    : statusConfig('unverified');
 
   return (
-    <Card className="shadow-sm">
-      <CardContent className="px-4 py-3">
-        {/* Summary row */}
+    <Card>
+      <CardContent className="p-4">
         <button
+          type="button"
           onClick={() => setExpanded((x) => !x)}
-          className="w-full text-left"
+          aria-expanded={expanded}
+          className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
         >
           <div className="flex items-start gap-3">
-            <span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded font-medium shrink-0 mt-0.5 ${cfg.className}`}>
+            <Badge tone={cfg.tone} className="shrink-0 mt-0.5 gap-1">
               {cfg.icon}
-              {cfg.label}
-            </span>
-            <p className="text-sm text-slate-800 leading-snug flex-1">{claim.claim_text}</p>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {claim.is_high_impact && (
-                <span title="High-impact claim">
-                  <Zap className="h-3.5 w-3.5 text-amber-500" />
-                </span>
+              <span>{cfg.label}</span>
+            </Badge>
+
+            <div className="flex-1 min-w-0 space-y-2">
+              <p
+                dir="auto"
+                className="text-sm text-foreground leading-snug"
+              >
+                {claim.claim_text}
+              </p>
+              {v && (
+                <ConfidenceBar
+                  confidence={v.confidence}
+                  status={v.verification_status}
+                />
               )}
-              {expanded
-                ? <ChevronDown className="h-4 w-4 text-slate-400" />
-                : <ChevronRight className="h-4 w-4 text-slate-400" />
-              }
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+              {claim.is_high_impact && (
+                <Badge
+                  tone="status-paused"
+                  className="gap-1 px-2"
+                  title="High-impact claim"
+                >
+                  <Zap className="h-3 w-3" />
+                  <span className="hidden sm:inline">High impact</span>
+                </Badge>
+              )}
+              {expanded ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              )}
             </div>
           </div>
         </button>
 
-        {/* Expanded detail */}
         {expanded && v && (
-          <div className="mt-3 pt-3 border-t border-slate-100 space-y-3">
+          <div className="mt-3 pt-3 border-t border-border space-y-3 text-xs">
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant="secondary" className="text-xs">{claim.claim_type}</Badge>
-              <span className="text-xs text-slate-400">§ {claim.originating_section}</span>
+              <Badge tone="neutral" className="capitalize">
+                {claim.claim_type.replace(/_/g, ' ')}
+              </Badge>
+              <span className="text-muted-foreground">
+                § {claim.originating_section}
+              </span>
             </div>
 
             {v.reasoning_summary && (
-              <div>
-                <p className="text-xs font-medium text-slate-600 mb-1">Reasoning</p>
-                <p className="text-xs text-slate-600 leading-relaxed">{v.reasoning_summary}</p>
+              <div className="space-y-1">
+                <p className="font-medium text-foreground">Verification reasoning</p>
+                <p
+                  dir="auto"
+                  className="text-[13px] leading-[20px] text-muted-foreground"
+                >
+                  {v.reasoning_summary}
+                </p>
               </div>
             )}
 
-            <div>
-              <p className="text-xs font-medium text-slate-600 mb-1">Confidence</p>
-              <ConfidenceMeter confidence={v.confidence} />
+            <div className="flex flex-wrap gap-3 text-xs">
+              {v.supporting_evidence_ids.length > 0 && (
+                <span className="text-status-verified">
+                  {v.supporting_evidence_ids.length} supporting evidence item
+                  {v.supporting_evidence_ids.length === 1 ? '' : 's'}
+                </span>
+              )}
+              {v.contradicting_evidence_ids.length > 0 && (
+                <span className="text-status-failed">
+                  {v.contradicting_evidence_ids.length} contradicting evidence item
+                  {v.contradicting_evidence_ids.length === 1 ? '' : 's'}
+                </span>
+              )}
             </div>
 
-            {v.supporting_evidence_ids.length > 0 && (
-              <p className="text-xs text-slate-500">
-                {v.supporting_evidence_ids.length} supporting evidence item{v.supporting_evidence_ids.length !== 1 ? 's' : ''}
-              </p>
-            )}
-            {v.contradicting_evidence_ids.length > 0 && (
-              <p className="text-xs text-red-600">
-                {v.contradicting_evidence_ids.length} contradicting evidence item{v.contradicting_evidence_ids.length !== 1 ? 's' : ''}
-              </p>
-            )}
             {v.evidence_limitations && (
-              <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1.5 rounded">
+              <p className="rounded-lg border border-status-paused/35 bg-status-paused-soft px-3 py-2 text-xs text-status-paused">
                 {v.evidence_limitations}
               </p>
             )}
@@ -154,43 +208,43 @@ function ClaimRow({ claim }: { claim: Claim }) {
 export function ClaimVerificationPanel({ claims }: ClaimVerificationPanelProps) {
   if (claims.length === 0) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-        No claim verification data for this run.
-        <p className="text-xs mt-1 text-slate-400">Claims are extracted and verified automatically after report generation.</p>
+      <div className="rounded-xl border border-border bg-surface-sunken px-4 py-8 text-center text-sm text-muted-foreground">
+        <p className="font-medium text-foreground">
+          No claim verification records for this run.
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Atomic claims are extracted and verified automatically during synthesis.
+        </p>
       </div>
     );
   }
 
-  const supported = claims.filter((c) => c.verification?.verification_status === 'supported').length;
-  const contradicted = claims.filter((c) => c.verification?.verification_status === 'contradicted').length;
-  const partial = claims.filter((c) => c.verification?.verification_status === 'partially_supported').length;
+  const supported = claims.filter(
+    (c) => c.verification?.verification_status === 'supported',
+  ).length;
+  const contradicted = claims.filter(
+    (c) => c.verification?.verification_status === 'contradicted',
+  ).length;
+  const partial = claims.filter(
+    (c) => c.verification?.verification_status === 'partially_supported',
+  ).length;
 
   return (
-    <div className="space-y-3">
-      {/* Summary row */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <span className="text-xs text-slate-500">
-          {claims.length} claim{claims.length !== 1 ? 's' : ''}
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="font-mono text-xs text-muted-foreground">
+          {claims.length} claim{claims.length === 1 ? '' : 's'}
         </span>
         {supported > 0 && (
-          <span className="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-            {supported} supported
-          </span>
+          <Badge tone="status-verified">{supported} supported</Badge>
         )}
-        {partial > 0 && (
-          <span className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-            {partial} partial
-          </span>
-        )}
+        {partial > 0 && <Badge tone="status-paused">{partial} partial</Badge>}
         {contradicted > 0 && (
-          <span className="text-xs text-red-700 bg-red-50 px-2 py-0.5 rounded">
-            {contradicted} contradicted
-          </span>
+          <Badge tone="status-failed">{contradicted} contradicted</Badge>
         )}
       </div>
 
-      {/* Claim rows */}
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {claims.map((claim) => (
           <ClaimRow key={claim.id} claim={claim} />
         ))}

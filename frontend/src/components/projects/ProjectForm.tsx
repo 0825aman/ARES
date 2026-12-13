@@ -1,226 +1,316 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Label } from '@/components/ui/label';
-import { Loader2, Globe } from 'lucide-react';
 import { createProject } from '@/lib/api/projects';
 import { PROJECT_CATEGORIES } from '@/lib/constants/categories';
 import { SUPPORTED_LANGUAGES } from '@/lib/constants/languages';
+import type { ProjectCategory } from '@/lib/types/project';
 import { ApiError } from '@/lib/api/client';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { SearchableSelect } from './SearchableSelect';
+import { cn } from '@/lib/utils/cn';
 
-interface FieldErrors {
-  title?: string;
-  research_question?: string;
-  description?: string;
-}
+const TITLE_MAX = 200;
+const QUESTION_MAX = 1000;
+const DESCRIPTION_MAX = 2000;
 
 export function ProjectForm() {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const searchParams = useSearchParams();
+  const prefillQuestion = searchParams.get('question') ?? '';
 
   const [title, setTitle] = useState('');
-  const [researchQuestion, setResearchQuestion] = useState('');
+  const [researchQuestion, setResearchQuestion] = useState(prefillQuestion);
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<string>('');
-  const [language, setLanguage] = useState<string>('en');
+  const [outputLanguage, setOutputLanguage] = useState<string>('English');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const selectedLangObj = SUPPORTED_LANGUAGES.find((l) => l.code === language);
+  useEffect(() => {
+    if (prefillQuestion && !researchQuestion) {
+      setResearchQuestion(prefillQuestion.slice(0, QUESTION_MAX));
+    }
+    // Only sync when URL prefill changes on initial/search param navigation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillQuestion]);
 
-  function validate(): FieldErrors {
-    const errs: FieldErrors = {};
-    if (!title.trim()) errs.title = 'Research title is required.';
-    else if (title.trim().length > 200) errs.title = 'Title must be 200 characters or fewer.';
-    if (!researchQuestion.trim()) errs.research_question = 'Research question is required.';
-    else if (researchQuestion.trim().length > 1000)
-      errs.research_question = 'Research question must be 1000 characters or fewer.';
-    if (description.length > 2000)
-      errs.description = 'Description must be 2000 characters or fewer.';
-    return errs;
-  }
+  const categoryOptions = useMemo(
+    () =>
+      PROJECT_CATEGORIES.map((cat) => ({
+        value: cat,
+        label: cat,
+      })),
+    [],
+  );
 
-  async function handleSubmit(e: React.FormEvent) {
+  const languageOptions = useMemo(
+    () =>
+      SUPPORTED_LANGUAGES.map((lang) => ({
+        value: lang.name,
+        label: lang.name,
+        sublabel: lang.native !== lang.name ? lang.native : undefined,
+        keywords: `${lang.code} ${lang.native} ${lang.name}`,
+      })),
+    [],
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validationErrors = validate();
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
+    setError(null);
+
+    if (!title.trim()) {
+      setError('Please enter a mission title.');
       return;
     }
-    setErrors({});
-    setIsSubmitting(true);
-    try {
-      const finalQuestion =
-        language !== 'en' && selectedLangObj
-          ? `${researchQuestion.trim()}\n\n[Target Output Language: ${selectedLangObj.name} (${selectedLangObj.native})]`
-          : researchQuestion.trim();
+    if (title.length > TITLE_MAX) {
+      setError(`Title must be ${TITLE_MAX} characters or fewer.`);
+      return;
+    }
+    if (!researchQuestion.trim()) {
+      setError('Please specify the core research question.');
+      return;
+    }
+    if (researchQuestion.length > QUESTION_MAX) {
+      setError(`Research question must be ${QUESTION_MAX} characters or fewer.`);
+      return;
+    }
+    if (description.length > DESCRIPTION_MAX) {
+      setError(`Background & scope must be ${DESCRIPTION_MAX} characters or fewer.`);
+      return;
+    }
 
+    const selectedLangObj = SUPPORTED_LANGUAGES.find(
+      (l) => l.name === outputLanguage,
+    );
+    const langInstruction = selectedLangObj
+      ? `\n\n[Target Output Language: ${selectedLangObj.name} (${selectedLangObj.native})]`
+      : `\n\n[Target Output Language: ${outputLanguage}]`;
+
+    setSubmitting(true);
+    try {
       const project = await createProject({
         title: title.trim(),
-        research_question: finalQuestion,
-        description: description.trim() || null,
-        category: (category || null) as never,
+        research_question: `${researchQuestion.trim()}${langInstruction}`,
+        description: description.trim() || undefined,
+        category: (category as ProjectCategory) || undefined,
       });
-      toast.success('Research project created successfully.');
+
+      toast.success(`Mission "${project.title}" created.`);
       router.push(`/projects/${project.id}`);
-      router.refresh();
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Something went wrong. Please try again.';
-      toast.error(message);
-    } finally {
-      setIsSubmitting(false);
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Unable to reach the backend. Check the connection and try again.');
+      }
+      setSubmitting(false);
     }
-  }
+  };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-6">
-      {/* Title */}
-      <div className="space-y-1.5">
-        <Label htmlFor="title">
-          Research Title <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          id="title"
-          placeholder="e.g. Impact of AI on Healthcare Diagnostics"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => {
-            if (!title.trim()) setErrors((p) => ({ ...p, title: 'Research title is required.' }));
-            else setErrors((p) => ({ ...p, title: undefined }));
-          }}
-          aria-invalid={!!errors.title}
-          className={errors.title ? 'border-destructive' : ''}
-        />
-        {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
-      </div>
-
-      {/* Research Question */}
-      <div className="space-y-1.5">
-        <Label htmlFor="research_question">
-          Research Question <span className="text-destructive">*</span>
-        </Label>
-        <Textarea
-          id="research_question"
-          placeholder="What specific question is this research trying to answer?"
-          rows={4}
-          value={researchQuestion}
-          onChange={(e) => setResearchQuestion(e.target.value)}
-          onBlur={() => {
-            if (!researchQuestion.trim())
-              setErrors((p) => ({ ...p, research_question: 'Research question is required.' }));
-            else setErrors((p) => ({ ...p, research_question: undefined }));
-          }}
-          aria-invalid={!!errors.research_question}
-          className={errors.research_question ? 'border-destructive' : ''}
-        />
-        {errors.research_question && (
-          <p className="text-xs text-destructive">{errors.research_question}</p>
+    <Card className="p-5 sm:p-6">
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-lg border border-status-failed/40 bg-status-failed/10 px-3.5 py-3 text-sm text-status-failed"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
         )}
-      </div>
 
-      {/* Description */}
-      <div className="space-y-1.5">
-        <Label htmlFor="description">Description (optional)</Label>
-        <Textarea
-          id="description"
-          placeholder="Provide additional context or background..."
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          aria-invalid={!!errors.description}
-          className={errors.description ? 'border-destructive' : ''}
-        />
-        {errors.description && <p className="text-xs text-destructive">{errors.description}</p>}
-      </div>
-
-      {/* Category and Language Selection */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Category */}
-        <div className="space-y-1.5">
-          <Label htmlFor="category">Category</Label>
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger id="category" className="bg-slate-900 border-slate-700">
-              <SelectValue placeholder="Select a category" />
-            </SelectTrigger>
-            <SelectContent className="bg-slate-900 border-slate-800 text-slate-200">
-              {PROJECT_CATEGORIES.map((cat) => (
-                <SelectItem key={cat} value={cat}>
-                  {cat}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Target Research Language */}
-        <div className="space-y-1.5">
-          <Label htmlFor="language" className="flex items-center gap-1.5">
-            <Globe className="h-3.5 w-3.5 text-blue-400" />
-            <span>Research Output Language</span>
-          </Label>
-          <Select value={language} onValueChange={setLanguage}>
-            <SelectTrigger id="language" className="bg-slate-900 border-slate-700 font-mono text-xs">
-              <SelectValue placeholder="Select language" />
-            </SelectTrigger>
-            <SelectContent className="max-h-72 bg-slate-900 border-slate-800 text-slate-200">
-              {SUPPORTED_LANGUAGES.map((lang) => (
-                <SelectItem key={lang.code} value={lang.code} className="text-xs font-mono">
-                  <span className="font-semibold text-white">{lang.name}</span>{' '}
-                  <span className="text-slate-400">({lang.native})</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {/* Target Language Directive Indicator */}
-      {language !== 'en' && selectedLangObj && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-950/30 p-3 text-xs font-mono text-blue-300 flex items-start gap-2.5 shadow-sm">
-          <Globe className="h-4 w-4 text-blue-400 shrink-0 mt-0.5" />
+        {/* Group 1: The question */}
+        <section className="space-y-4">
           <div className="space-y-0.5">
-            <p className="font-semibold text-sky-200">
-              Multi-Lingual Synthesis Directive: {selectedLangObj.name} ({selectedLangObj.native})
-            </p>
-            <p className="text-[11px] text-slate-300 leading-relaxed">
-              The autonomous swarm will retrieve global cross-lingual evidence and synthesize the final report, key findings, and executive summary directly in <strong>{selectedLangObj.name}</strong>.
+            <h2 className="text-[15px] font-medium text-foreground">
+              The question
+            </h2>
+            <p className="text-[13px] text-muted-foreground">
+              State the central claim or hypothesis and any constraints for verification.
             </p>
           </div>
-        </div>
-      )}
 
-      {/* Actions */}
-      <div className="flex items-center justify-end gap-3 pt-2">
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => router.push('/projects')}
-          disabled={isSubmitting}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? (
-            <>
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              Creating…
-            </>
-          ) : (
-            'Create Research →'
-          )}
-        </Button>
-      </div>
-    </form>
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="title">
+                Mission title <span className="text-status-failed">*</span>
+              </Label>
+              <span
+                className={cn(
+                  'font-mono text-[11px] tabular-nums',
+                  title.length > TITLE_MAX
+                    ? 'text-status-failed'
+                    : 'text-subtle-foreground',
+                )}
+              >
+                {title.length}/{TITLE_MAX}
+              </span>
+            </div>
+            <Input
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., Enterprise RAG Citation Precision Benchmark"
+              maxLength={TITLE_MAX}
+              disabled={submitting}
+              required
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="research_question">
+                Research question <span className="text-status-failed">*</span>
+              </Label>
+              <span
+                className={cn(
+                  'font-mono text-[11px] tabular-nums',
+                  researchQuestion.length > QUESTION_MAX
+                    ? 'text-status-failed'
+                    : 'text-subtle-foreground',
+                )}
+              >
+                {researchQuestion.length}/{QUESTION_MAX}
+              </span>
+            </div>
+            <Textarea
+              id="research_question"
+              value={researchQuestion}
+              onChange={(e) => setResearchQuestion(e.target.value)}
+              placeholder="What specific question, comparison, or claim should the research swarm investigate and verify?"
+              rows={3}
+              maxLength={QUESTION_MAX}
+              disabled={submitting}
+              required
+              className="resize-y"
+            />
+            <p className="text-xs text-muted-foreground">
+              Guides query decomposition, source retrieval, and supervisor grading.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="description">
+                Scope &amp; context{' '}
+                <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <span
+                className={cn(
+                  'font-mono text-[11px] tabular-nums',
+                  description.length > DESCRIPTION_MAX
+                    ? 'text-status-failed'
+                    : 'text-subtle-foreground',
+                )}
+              >
+                {description.length}/{DESCRIPTION_MAX}
+              </span>
+            </div>
+            <Textarea
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Add preferred date ranges, excluded domains, target audience, or evaluation criteria..."
+              rows={2}
+              maxLength={DESCRIPTION_MAX}
+              disabled={submitting}
+              className="resize-y"
+            />
+          </div>
+        </section>
+
+        <Separator />
+
+        {/* Group 2: Settings */}
+        <section className="space-y-3.5">
+          <div className="space-y-0.5">
+            <h2 className="text-[15px] font-medium text-foreground">
+              Settings
+            </h2>
+            <p className="text-[13px] text-muted-foreground">
+              Optional domain classification and final report language across 40 supported locales.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="category">
+                Category{' '}
+                <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <SearchableSelect
+                id="category"
+                value={category}
+                onChange={setCategory}
+                options={categoryOptions}
+                clearOption={{ value: '', label: 'Unspecified' }}
+                placeholder="Select domain..."
+                searchPlaceholder="Search domains..."
+                emptyMessage="No matching category."
+                ariaLabel="Domain category"
+                disabled={submitting}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="outputLanguage">Output language</Label>
+              <SearchableSelect
+                id="outputLanguage"
+                value={outputLanguage}
+                onChange={setOutputLanguage}
+                options={languageOptions}
+                placeholder="Select output language..."
+                searchPlaceholder="Search 40 languages..."
+                emptyMessage="No matching language."
+                ariaLabel="Output language"
+                disabled={submitting}
+              />
+            </div>
+          </div>
+        </section>
+
+        <div className="flex flex-col-reverse gap-3 border-t border-border/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <Link href="/projects" className="w-full sm:w-auto">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+          </Link>
+
+          <Button
+            type="submit"
+            disabled={submitting}
+            className="w-full sm:w-auto gap-2"
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Creating mission...
+              </>
+            ) : (
+              <>
+                Create mission
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }

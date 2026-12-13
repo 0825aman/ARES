@@ -1,49 +1,69 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Terminal } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ProjectForm } from '@/components/projects/ProjectForm';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+
+function NewMissionFormFallback() {
+  return (
+    <Card className="p-6 sm:p-8 space-y-6">
+      <div className="space-y-4">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+      </div>
+    </Card>
+  );
+}
 
 export default function NewProjectPage() {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Initialize Research Mission"
-        description="Configure target hypothesis and investigation directives for the autonomous swarm"
+        title="New mission"
+        breadcrumb={
+          <>
+            <Link
+              href="/projects"
+              className="hover:text-foreground transition-colors"
+            >
+              Missions
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-subtle-foreground" />
+            <span className="text-foreground font-medium">New mission</span>
+          </>
+        }
       >
-        <Button
-          variant="outline"
-          size="sm"
-          asChild
-          className="font-mono text-xs border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800"
-        >
-          <Link href="/projects">
-            <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />
-            RETURN TO LEDGER
-          </Link>
-        </Button>
+        <Link href="/projects">
+          <Button variant="secondary" size="sm" className="gap-1.5">
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to missions
+          </Button>
+        </Link>
       </PageHeader>
 
       <div className="page-content">
-        <div className="max-w-2xl">
-          <Card className="tech-panel border-slate-800 bg-slate-900/90 shadow-2xl relative overflow-hidden">
-            {/* Top subtle glow line */}
-            <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-blue-500/50 to-transparent" />
+        <div className="mx-auto max-w-[640px] space-y-5 pb-8">
+          <div className="space-y-1.5 text-center">
+            <h2 className="font-serif text-[26px] sm:text-[30px] font-medium leading-[1.2] tracking-[-0.015em] text-foreground">
+              Frame your investigation
+            </h2>
+            <p className="text-[13.5px] leading-relaxed text-muted-foreground">
+              Define the research question, verification scope, and output language before dispatching a run.
+            </p>
+          </div>
 
-            <CardHeader className="pb-4 border-b border-slate-800/80">
-              <CardTitle className="font-mono text-sm font-bold text-slate-100 flex items-center gap-2">
-                <Terminal className="h-4 w-4 text-blue-400" />
-                MISSION PARAMETERS & DIRECTIVES
-              </CardTitle>
-              <CardDescription className="font-mono text-xs text-slate-400">
-                Define the primary research question. The Planner agent will decompose this into an executable task DAG.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-5">
-              <ProjectForm />
-            </CardContent>
-          </Card>
+          <Suspense fallback={<NewMissionFormFallback />}>
+            <ProjectForm />
+          </Suspense>
         </div>
       </div>
     </div>

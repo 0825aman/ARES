@@ -1,30 +1,31 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
-  LayoutDashboard,
+  Activity,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
   FolderOpen,
+  LayoutDashboard,
   Plus,
-  Zap,
   Settings,
   Sparkles,
-  ArrowRight,
-  ArrowLeft,
   X,
-  CheckCircle2,
-  HelpCircle,
-  Compass,
-  Activity,
+  Zap,
 } from 'lucide-react';
+import { type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 
 export interface TourStep {
   id: string;
   title: string;
-  badge: string;
+  label: string;
   route: string;
-  icon: any;
+  target: string;
+  icon: LucideIcon;
   summary: string;
   keynotes: string[];
 }
@@ -32,127 +33,148 @@ export interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     id: 'mission-control',
-    title: 'Mission Control Dashboard',
-    badge: 'STAGE 1 // NERVE CENTER',
+    title: 'Mission Control',
+    label: 'Overview',
     route: '/',
+    target: 'nav-dashboard',
     icon: LayoutDashboard,
-    summary: 'The operational command center for autonomous research execution and telemetry.',
+    summary:
+      'Start investigations quickly and review mission totals, live token utilization, and recent research activity.',
     keynotes: [
-      'Displays active 4-Agent swarm status (Planner, Researcher, Supervisor, Critic).',
-      'Provides live failover mesh health (Gemini ➔ Groq ➔ OpenRouter ➔ WatsonX).',
-      'Real-time mission count metrics and system telemetry.',
+      'Launch new questions directly from the composer or + New mission button.',
+      'Track active, completed, and queued missions in one glance.',
+      'Check live system status and measured API latency from the header.',
     ],
   },
   {
     id: 'missions-ledger',
-    title: 'Research Missions Ledger',
-    badge: 'STAGE 2 // EVIDENCE ARCHIVE',
+    title: 'Missions Ledger',
+    label: 'Archive',
     route: '/projects',
+    target: 'nav-projects',
     icon: FolderOpen,
-    summary: 'Central repository where all previous and active investigations are indexed.',
+    summary:
+      'Browse, filter, and search every investigation across research domains and completion states.',
     keynotes: [
-      'Chronological catalog of all research questions, domains, and runs.',
-      'Check grounding status: executing, completed, or awaiting human approval.',
-      'Instant access to synthesized report drafts, citation graphs, and evidence files.',
+      'Filter missions by status or domain category and sort chronologically.',
+      'Jump directly into any mission workspace to inspect sources and runs.',
     ],
   },
   {
     id: 'dispatch-mission',
-    title: 'Initiate Research Mission',
-    badge: 'STAGE 3 // SWARM DISPATCH',
+    title: 'New Mission',
+    label: 'Launch',
     route: '/projects/new',
+    target: 'new-mission',
     icon: Plus,
-    summary: 'Launch new multi-agent investigations with custom hypotheses and knowledge channels.',
+    summary:
+      'Frame your research question, attach context constraints, and choose from 40 supported output languages.',
     keynotes: [
-      'Enter any research question or problem statement with detailed context.',
-      'Choose Autonomous Multi-Agent Swarm (4 nodes with Critic validation) or Sequential mode.',
-      'Configure search retrieval from PubMed, OpenAlex, ArXiv, and verified web sources.',
+      'Configure single-pass sequential execution or full 4-agent swarm critique.',
+      'Upload local PDF, DOCX, or TXT briefings up to 20 MB inside the workspace.',
     ],
   },
   {
     id: 'token-tracker',
-    title: 'Token Telemetry & Analytics',
-    badge: 'STAGE 4 // COGNITIVE OBSERVABILITY',
+    title: 'Token Usage',
+    label: 'Observability',
     route: '/tokens',
+    target: 'nav-tokens',
     icon: Zap,
-    summary: 'Real-time resource utilization, token consumption dynamics, and cost tracking.',
+    summary:
+      'Analyze cumulative token distribution across agents, model runs, and time.',
     keynotes: [
-      'Isotype Pictograph Matrix: visual unit glyphs representing token quanta.',
-      'Agent distribution donuts breaking down cognitive load per swarm node.',
-      'Exportable JSON telemetry audits tracking prompt vs. completion ratios.',
+      'Review Planner, Researcher, Supervisor, and Critic token proportions.',
+      'Inspect burn timelines, top runs leaderboard, and backfill coverage.',
     ],
   },
   {
     id: 'evaluations-dashboard',
-    title: 'LLM Agent & Performance Evaluation',
-    badge: 'STAGE 5 // BENCHMARKING & METRICS',
+    title: 'Evaluations',
+    label: 'Quality',
     route: '/evaluations',
+    target: 'nav-evaluations',
     icon: Activity,
-    summary: 'Empirical measurement across accuracy, RAG faithfulness, agent autonomy, and safety guardrails.',
+    summary:
+      'Track accuracy, RAG faithfulness, agentic planning, safety checks, latency, and agent scorecards.',
     keynotes: [
-      'Comprehensive metrics covering Exact Match, F1, ROUGE, BLEU, and Groundedness.',
-      'RAG and Agentic AI evaluation tracking planning, tool accuracy, and loop prevention.',
-      'Multi-Agent Swarm scorecards evaluating Planner, Researcher, Supervisor, and Critic agents.',
+      'Inspect six evaluation dimensions and multi-agent benchmark scores.',
+      'Run custom text checks directly against live evaluation metrics.',
     ],
   },
   {
     id: 'system-settings',
-    title: 'System & Failover Mesh',
-    badge: 'STAGE 6 // RESILIENCE CONFIG',
+    title: 'Settings',
+    label: 'Diagnostics',
     route: '/settings',
+    target: 'nav-settings',
     icon: Settings,
-    summary: 'Configure primary models, failover routes, and backend system health.',
+    summary:
+      'Run live backend health probes, inspect guardrail policies, and review swarm architecture details.',
     keynotes: [
-      'Configure Gemini 3.1 Flash-Lite as primary with automated fallback chains.',
-      'Manage API keys, rate limits, and external source provider credentials.',
-      'Database health monitoring, SQLite WAL status, and system reset controls.',
+      'Verify API reachability and round-trip latency on demand.',
+      'Inspect active security barriers and multi-agent swarm responsibilities.',
     ],
   },
   {
     id: 'ready-to-research',
-    title: 'Ready for Autonomous Discovery',
-    badge: 'SYSTEM READY // ARES PRIME',
+    title: 'Ready to Research',
+    label: 'Complete',
     route: '/',
+    target: 'new-mission',
     icon: Sparkles,
-    summary: 'You are now ready to orchestrate autonomous research missions on ARES.',
+    summary:
+      'Your workspace is ready. Every synthesis pairs readable prose with numbered source citations.',
     keynotes: [
-      'Start your first investigation anytime using the "INITIATE MISSION" button.',
-      'All synthesized reports include deterministic citation links in PDF, Word, and Markdown.',
-      'You can re-launch this guided tour anytime using the "Product Tour" button in the sidebar.',
+      'Click any [SOURCE N] citation chip in a report to inspect exact retrieved passages.',
+      'Export finished reports in PDF, Word (DOCX), or Markdown anytime.',
+      'Re-open this tour anytime from Product tour in the sidebar footer.',
     ],
   },
 ];
 
 const LOCAL_STORAGE_KEY = 'ares_tour_completed_v1';
 
+interface PopoverCoords {
+  top: number;
+  left: number;
+  arrowTop: number;
+}
+
 export function AresGuidedTour() {
   const router = useRouter();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [coords, setCoords] = useState<PopoverCoords | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
 
-  // Auto-launch tour for first-time visitors once client is hydrated
+  const currentStep = TOUR_STEPS[currentStepIndex];
+
+  // Auto-launch once on non-login pages if never completed
   useEffect(() => {
-    // Only launch on app pages, not on login page
-    if (pathname === '/login') return;
+    if (pathname === '/login') {
+      setIsOpen(false);
+      return;
+    }
 
     try {
       const hasSeenTour = localStorage.getItem(LOCAL_STORAGE_KEY);
       if (!hasSeenTour) {
-        // Small delay so the page loads and renders first
         const timer = setTimeout(() => {
           setIsOpen(true);
-        }, 800);
+        }, 700);
         return () => clearTimeout(timer);
       }
     } catch {
-      // Ignore localStorage availability errors in private/sandboxed modes
+      // Ignore storage errors
     }
   }, [pathname]);
 
-  // Listen for custom event to manually re-trigger tour from anywhere
+  // Listen for manual tour trigger
   useEffect(() => {
     const handleStartTour = () => {
+      if (pathname === '/login') return;
       setCurrentStepIndex(0);
       setIsOpen(true);
       router.push(TOUR_STEPS[0].route);
@@ -160,16 +182,98 @@ export function AresGuidedTour() {
 
     window.addEventListener('ares:start-tour', handleStartTour);
     return () => window.removeEventListener('ares:start-tour', handleStartTour);
-  }, [router]);
+  }, [pathname, router]);
 
-  const currentStep = TOUR_STEPS[currentStepIndex];
+  // Sync mobile WXO suppression attribute while open
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isOpen) {
+      document.documentElement.dataset.wxoTourOpen = 'true';
+    } else {
+      delete document.documentElement.dataset.wxoTourOpen;
+    }
+    return () => {
+      delete document.documentElement.dataset.wxoTourOpen;
+    };
+  }, [isOpen]);
+
+  // Compute anchored desktop coach-mark coordinates next to sidebar item
+  const updateAnchorPosition = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const mobile = window.innerWidth < 768;
+    setIsMobile(mobile);
+    if (mobile || !isOpen) {
+      setCoords(null);
+      return;
+    }
+
+    const selector = `[data-tour-target="${currentStep.target}"]`;
+    const targetEl = document.querySelector<HTMLElement>(selector);
+    const cardWidth = 380;
+    const estimatedHeight = 360;
+
+    if (targetEl) {
+      const rect = targetEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const maxTop = Math.max(72, window.innerHeight - estimatedHeight - 24);
+        const top = Math.min(Math.max(72, rect.top - 16), maxTop);
+        const left = Math.min(rect.right + 16, window.innerWidth - cardWidth - 24);
+        const arrowTop = Math.max(20, Math.min(rect.top + rect.height / 2 - top - 6, 180));
+        setCoords({ top, left, arrowTop });
+        return;
+      }
+    }
+
+    setCoords({ top: 88, left: 264, arrowTop: 28 });
+  }, [currentStep.target, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updateAnchorPosition();
+    const rafId = window.requestAnimationFrame(updateAnchorPosition);
+    window.addEventListener('resize', updateAnchorPosition);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', updateAnchorPosition);
+    };
+  }, [isOpen, pathname, currentStepIndex, updateAnchorPosition]);
+
+  const handleSkip = useCallback(() => {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+    setIsOpen(false);
+  }, []);
+
+  // Escape key dismissal
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleSkip();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, handleSkip]);
+
+  if (!isOpen || pathname === '/login') {
+    return null;
+  }
+
   const isFirstStep = currentStepIndex === 0;
   const isLastStep = currentStepIndex === TOUR_STEPS.length - 1;
   const StepIcon = currentStep.icon;
+  const progressPercent = Math.round(((currentStepIndex + 1) / TOUR_STEPS.length) * 100);
 
   const handleNext = () => {
     if (isLastStep) {
-      handleComplete();
+      handleSkip();
+      if (pathname !== '/') {
+        router.push('/');
+      }
       return;
     }
     const nextIndex = currentStepIndex + 1;
@@ -190,149 +294,127 @@ export function AresGuidedTour() {
     }
   };
 
-  const handleSkip = () => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, 'true');
-    } catch {
-      // Ignore storage errors
-    }
-    setIsOpen(false);
-  };
+  const cardBody = (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary-soft text-primary">
+            <StepIcon className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary">
+                {currentStep.label}
+              </span>
+              <span className="text-muted-foreground">
+                Step {currentStepIndex + 1} of {TOUR_STEPS.length}
+              </span>
+            </div>
+            <h3 className="mt-1 text-[15px] font-medium leading-[22px] text-foreground">
+              {currentStep.title}
+            </h3>
+          </div>
+        </div>
 
-  const handleComplete = () => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, 'true');
-    } catch {
-      // Ignore storage errors
-    }
-    setIsOpen(false);
-    if (pathname !== '/') {
-      router.push('/');
-    }
-  };
+        <button
+          type="button"
+          onClick={handleSkip}
+          title="Close tour"
+          aria-label="Close tour"
+          className="rounded-lg p-1 text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
-  if (!isOpen || pathname === '/login') {
-    return null;
-  }
+      <Progress value={progressPercent} />
 
-  const progressPercent = Math.round(((currentStepIndex + 1) / TOUR_STEPS.length) * 100);
+      <p className="rounded-lg border border-border bg-surface-sunken px-3 py-2.5 text-[13px] leading-[20px] text-muted-foreground">
+        {currentStep.summary}
+      </p>
+
+      <ul className="space-y-2 text-[13px] leading-[19px] text-foreground">
+        {currentStep.keynotes.map((note, idx) => (
+          <li key={idx} className="flex items-start gap-2">
+            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-verified" />
+            <span>{note}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="flex items-center justify-between border-t border-border pt-3">
+        <button
+          type="button"
+          onClick={handleSkip}
+          className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded px-1"
+        >
+          Skip tour
+        </button>
+
+        <div className="flex items-center gap-2">
+          {!isFirstStep && (
+            <Button variant="secondary" size="sm" onClick={handlePrev}>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back
+            </Button>
+          )}
+          <Button variant="primary" size="sm" onClick={handleNext}>
+            <span>{isLastStep ? 'Get started' : 'Next'}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <>
-      {/* Subtle backdrop overlay with high-tech ambiance */}
       <div
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 z-tour bg-surface-scrim/50 backdrop-blur-[1px] transition-opacity duration-200"
         onClick={handleSkip}
         aria-hidden="true"
       />
 
-      {/* Floating Guided Tour Card */}
-      <div
-        role="dialog"
-        aria-label="ARES Guided Onboarding Tour"
-        className="fixed z-50 bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 sm:w-[480px] rounded-2xl border border-blue-500/40 bg-slate-900/95 p-5 shadow-[0_0_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl ring-1 ring-sky-400/20 text-slate-100 flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-5 duration-300"
-      >
-        {/* Top Progress Bar */}
-        <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+      {isMobile ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ARES Guided Onboarding Tour"
+          className="fixed inset-x-0 bottom-0 z-tour max-h-[82vh] overflow-y-auto rounded-t-2xl border-t border-border bg-popover p-5 text-foreground shadow-elevated transition-transform duration-200 ease-out"
+        >
           <div
-            style={{ width: `${progressPercent}%` }}
-            className="h-full bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-500 transition-all duration-300"
+            aria-hidden="true"
+            className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-strong"
           />
+          {cardBody}
         </div>
-
-        {/* Header Bar */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-sky-600 via-blue-600 to-indigo-600 text-white shadow-md shadow-sky-500/20 border border-blue-400/40">
-              <StepIcon className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] font-bold text-sky-400 uppercase tracking-wider bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20">
-                  {currentStep.badge}
-                </span>
-                <span className="text-[10px] font-mono text-slate-400">
-                  Step {currentStepIndex + 1} of {TOUR_STEPS.length}
-                </span>
-              </div>
-              <h3 className="font-mono text-base font-bold text-white mt-1">
-                {currentStep.title}
-              </h3>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSkip}
-            title="Skip Tutorial"
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-            aria-label="Skip Tutorial"
-          >
-            <X className="h-5 w-5" />
-          </button>
+      ) : (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ARES Guided Onboarding Tour"
+          style={{
+            top: coords?.top ?? 88,
+            left: coords?.left ?? 264,
+          }}
+          className="fixed z-tour w-[380px] max-w-[calc(100vw-32px)] rounded-xl border border-border bg-popover p-5 text-foreground shadow-elevated transition-[top,left] duration-200 ease-out"
+        >
+          {coords && (
+            <span
+              aria-hidden="true"
+              style={{ top: coords.arrowTop }}
+              className="absolute -left-1.5 h-3 w-3 rotate-45 border-b border-l border-border bg-popover"
+            />
+          )}
+          {cardBody}
         </div>
-
-        {/* Summary Description */}
-        <p className="text-xs text-slate-300 leading-relaxed font-normal bg-slate-950/60 p-3 rounded-lg border border-slate-800/80">
-          {currentStep.summary}
-        </p>
-
-        {/* Keynotes Bullet Points */}
-        <div className="space-y-2">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-            <span>Key Capabilities &amp; Features:</span>
-          </span>
-          <ul className="space-y-1.5 text-xs text-slate-200">
-            {currentStep.keynotes.map((note, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-400 mt-1.5 shrink-0" />
-                <span className="leading-snug">{note}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* Navigation Actions Footer */}
-        <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
-          <button
-            type="button"
-            onClick={handleSkip}
-            className="text-[11px] font-mono text-slate-400 hover:text-slate-200 transition-colors underline-offset-4 hover:underline"
-          >
-            Skip Tutorial
-          </button>
-
-          <div className="flex items-center gap-2">
-            {!isFirstStep && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handlePrev}
-                className="border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 font-mono text-xs px-3"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 mr-1" />
-                Back
-              </Button>
-            )}
-
-            <Button
-              size="sm"
-              onClick={handleNext}
-              className="bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs font-bold border border-blue-400/30 shadow-md shadow-blue-500/25 px-4"
-            >
-              <span>{isLastStep ? 'Get Started' : 'Next Step'}</span>
-              <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-            </Button>
-          </div>
-        </div>
-      </div>
+      )}
     </>
   );
 }
 
 /**
- * Helper function to programmatically trigger the ARES tour from anywhere.
+ * Programmatically trigger the ARES guided product tour from anywhere.
  */
 export function startAresTour() {
   if (typeof window !== 'undefined') {

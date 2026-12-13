@@ -97,3 +97,28 @@ export interface EvaluationDashboardResponse {
   performance_metrics: PerformanceMetrics;
   multi_agent_system: MultiAgentSystemMetrics;
 }
+
+export interface AgentScorecardsResponse {
+  agents: Record<string, AgentScorecard>;
+}
+
+export interface CustomEvaluationResult {
+  accuracy_and_quality: {
+    exact_match: number;
+    precision: number;
+    recall: number;
+    f1_score: number;
+    semantic_similarity: number;
+    rouge: Record<string, number>;
+    bleu: Record<string, number>;
+  };
+  rag: {
+    faithfulness: number;
+    answer_relevancy: number;
+    context_precision: number;
+  };
+  safety: {
+    toxicity_score: number;
+    bias_score: number;
+  };
+}
