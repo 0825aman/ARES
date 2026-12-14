@@ -5,15 +5,19 @@ Manages ExportRecord lifecycle and file storage under EXPORT_DIR.
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import logging
 import os
 import pathlib
 import re
+import threading
 import uuid
+import weakref
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Literal, Optional
+from urllib.parse import unquote, urlparse
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +26,7 @@ from app.core.config import settings
 from app.models.export_record import ExportRecord
 from app.models.report import ResearchReport
 from app.core.metrics import metrics
+from app.services.report_data_builder import build_report_document
 
 logger = logging.getLogger(__name__)
 
@@ -292,8 +297,8 @@ def _get_unicode_font_name() -> str:
     return "Helvetica"
 
 
-def _generate_pdf(report: ResearchReport, file_path: str) -> None:
-    """Generate a PDF report using reportlab with multi-lingual Unicode font support."""
+def _generate_pdf_reportlab(report: ResearchReport, file_path: str) -> None:
+    """Fallback PDF generator using reportlab with multi-lingual Unicode font support."""
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -450,6 +455,193 @@ def _generate_pdf(report: ResearchReport, file_path: str) -> None:
     ))
 
     doc.build(story)
+
+
+# ── Primary WeasyPrint + Jinja2 PDF generation & concurrency controls ──────────
+
+_REPORT_TEMPLATES_DIR = pathlib.Path(__file__).resolve().parent / "report_templates"
+_ASSETS_FONTS_DIR = pathlib.Path(__file__).resolve().parent.parent / "assets" / "fonts"
+
+_PDF_THREAD_LOCK = threading.Lock()
+_PDF_SEMAPHORES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    weakref.WeakKeyDictionary()
+)
+
+_CACHED_JINJA_ENV: Any = None
+_CACHED_WEASY_FONT_CONFIG: Any = None
+_CACHED_WEASY_CSS: Any = None
+_CACHED_WEASY_URL_FETCHER: Any = None
+
+_LAST_PDF_ENGINE_USED: str | None = None
+_FALLBACK_TRACEBACK_LOGGED = False
+
+
+def _get_pdf_semaphore() -> asyncio.Semaphore:
+    """Return a per-event-loop Semaphore(1) bounding concurrent PDF renders."""
+    loop = asyncio.get_running_loop()
+    sem = _PDF_SEMAPHORES.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(1)
+        _PDF_SEMAPHORES[loop] = sem
+    return sem
+
+
+def _get_report_template() -> Any:
+    """Load and cache the autoescaped Jinja2 environment and template."""
+    global _CACHED_JINJA_ENV
+    if _CACHED_JINJA_ENV is None:
+        from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+        _CACHED_JINJA_ENV = Environment(
+            loader=FileSystemLoader(str(_REPORT_TEMPLATES_DIR)),
+            autoescape=select_autoescape(["html", "xml"]),
+        )
+    return _CACHED_JINJA_ENV.get_template("report.html")
+
+
+def _validate_local_pdf_resource_url(url: str) -> pathlib.Path:
+    """Ensure WeasyPrint resource fetches read only bundled local CSS or font assets."""
+    parsed = urlparse(url)
+    if parsed.scheme.lower() != "file":
+        raise ValueError(f"Blocked external WeasyPrint url_fetcher request: {url}")
+
+    raw_path = unquote(parsed.path or "")
+    # Normalize Windows drive-letter prefix (/C:/...) cleanly
+    if os.name == "nt" and len(raw_path) >= 3 and raw_path[0] == "/" and raw_path[2] == ":":
+        raw_path = raw_path[1:]
+
+    resolved = pathlib.Path(raw_path).resolve()
+    allowed_roots = (_REPORT_TEMPLATES_DIR.resolve(), _ASSETS_FONTS_DIR.resolve())
+    if not any(resolved == root or root in resolved.parents for root in allowed_roots):
+        raise ValueError(f"Blocked disallowed local file access in PDF renderer: {resolved}")
+    return resolved
+
+
+def _restricted_weasyprint_url_fetcher(
+    url: str,
+    timeout: int = 10,
+    ssl_context: Any = None,
+) -> Any:
+    """Validate and fetch a bundled local asset URL for WeasyPrint (blocks external fetches)."""
+    _validate_local_pdf_resource_url(url)
+    import weasyprint
+
+    if hasattr(weasyprint, "URLFetcher"):
+        fetcher = weasyprint.URLFetcher(
+            timeout=timeout,
+            ssl_context=ssl_context,
+            allowed_protocols={"file"},
+            allow_redirects=False,
+        )
+        return fetcher.fetch(url)
+    return weasyprint.default_url_fetcher(url, timeout=timeout, ssl_context=ssl_context)
+
+
+def _create_weasyprint_url_fetcher(weasyprint_mod: Any) -> Any:
+    """Build a WeasyPrint 60+/70+ URLFetcher object restricted to bundled local assets."""
+    if hasattr(weasyprint_mod, "URLFetcher"):
+
+        class _RestrictedURLFetcher(weasyprint_mod.URLFetcher):
+            def __init__(self) -> None:
+                super().__init__(
+                    timeout=10,
+                    allowed_protocols={"file"},
+                    allow_redirects=False,
+                    fail_on_errors=False,
+                )
+
+            def fetch(self, url: str, headers: dict[str, str] | None = None) -> Any:
+                _validate_local_pdf_resource_url(url)
+                return super().fetch(url, headers=headers)
+
+        return _RestrictedURLFetcher()
+
+    return _restricted_weasyprint_url_fetcher
+
+
+def _get_weasyprint_resources() -> tuple[Any, Any, Any, Any]:
+    """Import weasyprint and return cached (weasyprint_mod, font_config, stylesheet, url_fetcher)."""
+    global _CACHED_WEASY_FONT_CONFIG, _CACHED_WEASY_CSS, _CACHED_WEASY_URL_FETCHER
+    import weasyprint
+    from weasyprint.text.fonts import FontConfiguration
+
+    if _CACHED_WEASY_FONT_CONFIG is None:
+        _CACHED_WEASY_FONT_CONFIG = FontConfiguration()
+    if _CACHED_WEASY_URL_FETCHER is None:
+        _CACHED_WEASY_URL_FETCHER = _create_weasyprint_url_fetcher(weasyprint)
+    if _CACHED_WEASY_CSS is None:
+        _CACHED_WEASY_CSS = weasyprint.CSS(
+            filename=str(_REPORT_TEMPLATES_DIR / "report.css"),
+            font_config=_CACHED_WEASY_FONT_CONFIG,
+            url_fetcher=_CACHED_WEASY_URL_FETCHER,
+        )
+    return weasyprint, _CACHED_WEASY_FONT_CONFIG, _CACHED_WEASY_CSS, _CACHED_WEASY_URL_FETCHER
+
+
+def _generate_pdf_weasyprint(report: ResearchReport, file_path: str) -> None:
+    """Render ResearchReport to publication PDF using cached Jinja2 + WeasyPrint."""
+    doc = build_report_document(report)
+    template = _get_report_template()
+    html_str = template.render(doc=doc)
+
+    with _PDF_THREAD_LOCK:
+        weasyprint, font_config, stylesheet, url_fetcher = _get_weasyprint_resources()
+        base_url = _REPORT_TEMPLATES_DIR.resolve().as_uri() + "/"
+        html_doc = weasyprint.HTML(
+            string=html_str,
+            base_url=base_url,
+            url_fetcher=url_fetcher,
+        )
+        html_doc.write_pdf(
+            file_path,
+            stylesheets=[stylesheet],
+            font_config=font_config,
+        )
+
+
+def _generate_pdf(report: ResearchReport, file_path: str) -> None:
+    """Primary PDF export entry point using WeasyPrint with ReportLab fallback."""
+    global _LAST_PDF_ENGINE_USED, _FALLBACK_TRACEBACK_LOGGED
+    try:
+        _generate_pdf_weasyprint(report, file_path)
+        _LAST_PDF_ENGINE_USED = "weasyprint"
+        return
+    except Exception as exc:
+        if not _FALLBACK_TRACEBACK_LOGGED:
+            _FALLBACK_TRACEBACK_LOGGED = True
+            logger.warning(
+                "export_service: WeasyPrint renderer failed (%s); falling back to ReportLab",
+                exc,
+                exc_info=True,
+            )
+        else:
+            logger.warning(
+                "export_service: WeasyPrint renderer unavailable (%s); using ReportLab fallback",
+                exc,
+            )
+
+    _generate_pdf_reportlab(report, file_path)
+    _LAST_PDF_ENGINE_USED = "reportlab"
+
+
+async def render_report_pdf_async(report: ResearchReport, file_path: str) -> None:
+    """Run PDF rendering in a worker thread with a single-render semaphore."""
+    async with _get_pdf_semaphore():
+        await asyncio.to_thread(_generate_pdf, report, file_path)
+
+
+def get_active_pdf_engine() -> Literal["weasyprint", "reportlab"]:
+    """Report which PDF renderer is importable and ready in this environment."""
+    try:
+        import weasyprint  # noqa: F401
+        return "weasyprint"
+    except Exception:
+        return "reportlab"
+
+
+def get_last_pdf_engine_used() -> str | None:
+    """Return the engine used by the most recent PDF render ('weasyprint' | 'reportlab' | None)."""
+    return _LAST_PDF_ENGINE_USED
 
 
 # ── DOCX generation ───────────────────────────────────────────────────────────
@@ -709,11 +901,11 @@ async def trigger_export(
 
     try:
         if format == "pdf":
-            _generate_pdf(report, abs_path)
+            await render_report_pdf_async(report, abs_path)
         elif format == "docx":
-            _generate_docx(report, abs_path)
+            await asyncio.to_thread(_generate_docx, report, abs_path)
         else:
-            _generate_markdown(report, abs_path)
+            await asyncio.to_thread(_generate_markdown, report, abs_path)
 
         file_size = os.path.getsize(abs_path)
         export.status = "ready"

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ doc.title }} — ARES Research Report</title>
+  <meta name="author" content="ARES (Autonomous Research &amp; Evidence System)" />
+  <meta name="description" content="Research synthesis for run {{ doc.run_id }}" />
+  <meta name="dcterms.created" content="{{ doc.generated_at_iso }}" />
+</head>
+<body>
+  {# Pass normalized metadata to @page running header & footer strings #}
+  <div
+    class="running-strings"
+    data-header-title="{{ doc.short_title }}"
+    data-footer-meta="Run {{ doc.short_run_id }} · {{ doc.generated_at_display }}"
+  ></div>
+
+  {% macro render_segments(segments) -%}
+    {%- for seg in segments -%}
+      {%- if seg.citation_number is not none and seg.href -%}
+        <sup class="cite-wrap"><a class="cite-pill" href="{{ seg.href }}">[{{ seg.citation_number }}]</a></sup>
+      {%- else -%}
+        {{- seg.text -}}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endmacro %}
+
+  {% macro render_blocks(blocks) -%}
+    {%- for block in blocks -%}
+      {%- if block.kind == "table" and block.table -%}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                {%- for header in block.table.headers %}
+                  <th class="{% if block.table.numeric_columns[loop.index0] %}num{% endif %}">{{ header }}</th>
+                {%- endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {%- for row in block.table.rows %}
+                <tr>
+                  {%- for cell in row %}
+                    <td class="{% if block.table.numeric_columns[loop.index0] %}num{% endif %}">{{ cell }}</td>
+                  {%- endfor %}
+                </tr>
+              {%- endfor %}
+            </tbody>
+          </table>
+        </div>
+      {%- else -%}
+        <p class="prose">{{ render_segments(block.segments) }}</p>
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endmacro %}
+
+  {# ── Page 1 Title Block ── #}
+  <header class="report-header">
+    <div class="eyebrow">ARES Research Report · v{{ doc.version_number }}</div>
+    <h1 class="report-title">{{ doc.title }}</h1>
+    <div class="meta-bar">
+      <span class="meta-item"><strong>Date:</strong> {{ doc.generated_at_display }}</span>
+      <span class="meta-sep">·</span>
+      <span class="meta-item"><strong>Sources reviewed:</strong> {{ doc.sources_reviewed_count }}</span>
+      <span class="meta-sep">·</span>
+      <span class="meta-item"><strong>Run ID:</strong> <code class="mono-id">{{ doc.short_run_id }}</code></span>
+      {% if doc.confidence_score_pct %}
+        <span class="meta-sep">·</span>
+        <span class="meta-item"><strong>Confidence:</strong> {{ doc.confidence_score_pct }}</span>
+      {% endif %}
+      {% if doc.target_language %}
+        <span class="meta-sep">·</span>
+        <span class="meta-item"><strong>Language:</strong> {{ doc.target_language }}</span>
+      {% endif %}
+    </div>
+    <div class="header-rule"></div>
+  </header>
+
+  {# ── Executive Summary ── #}
+  {% if doc.executive_summary_blocks %}
+    <section class="section">
+      <h2 class="section-heading">Executive Summary</h2>
+      <div class="callout-summary">
+        {{ render_blocks(doc.executive_summary_blocks) }}
+      </div>
+    </section>
+  {% endif %}
+
+  {# ── Key Findings ── #}
+  {% if doc.key_findings %}
+    <section class="section">
+      <h2 class="section-heading">Key Findings</h2>
+      <div class="findings-list">
+        {% for finding in doc.key_findings %}
+          <article class="finding-card">
+            <div class="finding-badge" aria-hidden="true">{{ "%02d"|format(finding.number) }}</div>
+            <div class="finding-body">
+              <p class="finding-text">{{ render_segments(finding.segments) }}</p>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  {# ── Observations ── #}
+  {% if doc.observations_blocks %}
+    <section class="section">
+      <h2 class="section-heading">Observations</h2>
+      <div class="observations-body">
+        {{ render_blocks(doc.observations_blocks) }}
+      </div>
+    </section>
+  {% endif %}
+
+  {# ── Contradictions (optional) ── #}
+  {% if doc.contradictions_blocks %}
+    <section class="section">
+      <h2 class="section-heading">Contradictions &amp; Divergent Evidence</h2>
+      <div class="callout-neutral">
+        {{ render_blocks(doc.contradictions_blocks) }}
+      </div>
+    </section>
+  {% endif %}
+
+  {# ── Limitations ── #}
+  {% if doc.limitations_blocks %}
+    <section class="section">
+      <h2 class="section-heading">Limitations</h2>
+      <div class="callout-warning">
+        <div class="callout-warning-label">
+          <svg class="warn-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <path fill="currentColor" d="M12 2L1 21h22L12 2zm0 4.8L19.53 19H4.47L12 6.8zM11 10v4h2v-4h-2zm0 6v2h2v-2h-2z"/>
+          </svg>
+          <span>Scope &amp; Evidence Caveats</span>
+        </div>
+        {{ render_blocks(doc.limitations_blocks) }}
+      </div>
+    </section>
+  {% endif %}
+
+  {# ── Sources & References ── #}
+  <section class="section references-section">
+    <h2 class="section-heading">Sources &amp; References</h2>
+
+    {% if doc.cited_sources %}
+      <h3 class="subsection-heading">Cited in this report ({{ doc.cited_count }})</h3>
+      <div class="references-list">
+        {% for src in doc.cited_sources %}
+          <article id="ref-{{ src.number }}" class="ref-entry">
+            <div class="ref-num-col">
+              <span class="ref-num">[{{ src.number }}]</span>
+            </div>
+            <div class="ref-content-col">
+              <div class="ref-title-row">
+                <span class="ref-title">{{ src.title }}</span>
+                <span class="ref-tag">{{ src.category_tag }}</span>
+              </div>
+              <div class="ref-domain">
+                {{ src.domain }}{% if src.document_meta %} · {{ src.document_meta }}{% endif %}
+              </div>
+              {% if src.url %}
+                <div class="ref-url-wrap">
+                  <a class="ref-url" href="{{ src.url }}">{{ src.url }}</a>
+                </div>
+              {% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% elif doc.sources_reviewed_count == 0 %}
+      <p class="empty-refs">No external web or document sources were attached to this report.</p>
+    {% endif %}
+
+    {% if doc.additional_sources %}
+      <div class="additional-block">
+        <h3 class="subsection-heading">Additional sources consulted ({{ doc.additional_sources|length }})</h3>
+        <div class="additional-list">
+          {% for src in doc.additional_sources %}
+            <div class="additional-entry">
+              <div class="additional-title-row">
+                <span class="additional-title">{{ src.title }}</span>
+                <span class="ref-tag ref-tag-muted">{{ src.category_tag }}</span>
+              </div>
+              <div class="additional-meta">
+                <span class="ref-domain">{{ src.domain }}{% if src.document_meta %} · {{ src.document_meta }}{% endif %}</span>
+                {% if src.url %}
+                  <a class="additional-url" href="{{ src.url }}">{{ src.url }}</a>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </section>
+</body>
+</html>

@@ -23,6 +23,7 @@ from app.services.export_service import (
     get_abs_file_path,
     get_export_record,
     list_exports,
+    render_report_pdf_async,
     trigger_export,
     _generate_pdf,
     _generate_docx,
@@ -243,7 +244,7 @@ async def download_export(
         if report is not None:
             pathlib.Path(abs_path).parent.mkdir(parents=True, exist_ok=True)
             if export.format == "pdf":
-                _generate_pdf(report, abs_path)
+                await render_report_pdf_async(report, abs_path)
             elif export.format == "docx":
                 _generate_docx(report, abs_path)
             else:

@@ -3,7 +3,7 @@
 # ==============================================================================
 
 # Stage 1: Build dependencies
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
 
 WORKDIR /install
 
@@ -18,13 +18,23 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # Stage 2: Production runtime
-FROM python:3.11-slim AS runner
+FROM python:3.12-slim AS runner
 
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libmagic1 \
     curl \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libharfbuzz0b \
+    libcairo2 \
+    libgdk-pixbuf-2.0-0 \
+    libffi8 \
+    libjpeg62-turbo \
+    libopenjp2-7 \
+    shared-mime-info \
+    fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
@@ -34,7 +44,10 @@ RUN groupadd -g 1001 ares && \
 # Copy installed Python packages from builder
 COPY --from=builder /install /usr/local
 
-# Copy application files
+# Build-time smoke check: fail the build if WeasyPrint native libs are missing
+RUN python -c "import weasyprint"
+
+# Copy application files (includes app/services/report_templates & app/assets/fonts)
 COPY alembic.ini .
 COPY alembic ./alembic
 COPY app ./app

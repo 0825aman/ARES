@@ -35,7 +35,11 @@ async def version_check(db: AsyncSession = Depends(get_db)):
     import traceback
     from app.models.user import User
     from sqlalchemy import select, func
-    from app.services.export_service import _get_unicode_font_name
+    from app.services.export_service import (
+        _get_unicode_font_name,
+        get_active_pdf_engine,
+        get_last_pdf_engine_used,
+    )
 
     user_count = 0
     db_err = None
@@ -68,6 +72,8 @@ async def version_check(db: AsyncSession = Depends(get_db)):
         "admin_hash_configured": bool(settings.ADMIN_PASSWORD_HASH),
         "db_error": db_err,
         "active_pdf_font": active_font,
+        "active_pdf_engine": get_active_pdf_engine(),
+        "last_pdf_engine_used": get_last_pdf_engine_used(),
         "font_error": font_err,
         "font_existence": font_existence,
         "cwd": os.getcwd(),
