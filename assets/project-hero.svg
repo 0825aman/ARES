@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="180" viewBox="0 0 900 180">
+<rect width="900" height="180" rx="16" fill="#071827"/>
+<path d="M0 170C180 135 300 170 470 122S740 155 900 88V180H0Z" fill="#22D3EE" opacity=".10"/>
+<circle cx="790" cy="90" r="62" fill="#22D3EE" opacity=".12"/><circle cx="790" cy="90" r="38" fill="none" stroke="#22D3EE" opacity=".5"/><circle cx="790" cy="90" r="10" fill="#22D3EE"><animate attributeName="r" values="10;16;10" dur="2.4s" repeatCount="indefinite"/></circle>
+<text x="55" y="75" font-family="Segoe UI,Arial,sans-serif" font-size="38" font-weight="700" fill="#FFFFFF">ARES</text>
+<text x="58" y="112" font-family="Segoe UI,Arial,sans-serif" font-size="17" fill="#67E8F9">Autonomous Research & Evidence System</text>
+<text x="58" y="145" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#FFFFFF" opacity=".72">Python • FastAPI • LangGraph • Next.js • SQLite</text>
+</svg>

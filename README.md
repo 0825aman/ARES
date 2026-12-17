@@ -1,3 +1,9 @@
+<div align="center">
+
+<img src="./assets/project-hero.svg" width="100%" alt="ARES project banner">
+
+</div>
+
 # ARES — Autonomous Research & Evidence System
 
 [![CI/CD Status](https://img.shields.io/badge/Status-Production%20Ready-emerald.svg)](https://github.com/0825aman/ARES)
